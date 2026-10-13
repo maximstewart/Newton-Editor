@@ -17,4 +17,4 @@ def execute(
     **kwargs
 ):
     logger.debug("Command: Set MiniView")
-    event_system.emit("set-mini-view", (view,))
+    event_system.emit("set-mini-view", (view, ))
