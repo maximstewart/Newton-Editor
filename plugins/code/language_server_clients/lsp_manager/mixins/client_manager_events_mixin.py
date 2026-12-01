@@ -1,6 +1,8 @@
 # Python imports
 
 # Lib imports
+import gi
+from gi.repository import GLib
 
 # Application imports
 from libs.event_factory import Code_Event_Types
@@ -188,4 +190,10 @@ class ClientManagerEventsMixin:
         self._request("_lsp_completion", lang_id, fpath, line = line, column = column)
 
     def _set_cache_refresh_trigger(self, lang_id, fpath, line, column):
-        self.process_completion_request(lang_id, fpath, line, column)
+        if hasattr(self, "request_completion_timeout"):
+            GLib.source_remove(self.request_completion_timeout)
+            self.request_completion_timeout = None
+
+        self.request_completion_timeout = GLib.timeout_add(
+            600, self.process_completion_request, lang_id, fpath, line, column
+        )

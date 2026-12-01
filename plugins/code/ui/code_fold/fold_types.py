@@ -65,6 +65,14 @@ FOLD_NODES = {
         "while_statement",
         "switch_statement",
     },
+    "csrc": {
+        "function_definition",
+        "struct_definition",
+        "if_statement",
+        "for_statement",
+        "while_statement",
+        "switch_statement",
+    },
     "cpp": {
         "function_definition",
         "class_definition",

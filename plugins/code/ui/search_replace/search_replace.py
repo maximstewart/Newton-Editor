@@ -65,6 +65,8 @@ class SearchReplace(Gtk.Grid, SearchReplaceMixin):
 
         self.find_entry.set_hexpand(True)
         self.replace_entry.set_hexpand(True)
+        self.find_entry.set_max_length(32)
+        self.replace_entry.set_max_length(32)
         self.find_entry.set_max_width_chars(16)
         self.replace_entry.set_max_width_chars(16)
         self.find_entry.set_placeholder_text("Find in current buffer...")

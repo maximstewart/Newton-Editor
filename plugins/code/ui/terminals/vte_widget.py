@@ -29,7 +29,8 @@ class VteWidget(Vte.Terminal):
     def __init__(self):
         super(VteWidget, self).__init__()
 
-        self._USER_HOME: str = path.expanduser('~')
+        self._SCRIPT_PTH: str = path.dirname(path.realpath(__file__))
+        self._USER_HOME: str  = path.expanduser('~')
 
         self._setup_styling()
         self._setup_signals()
@@ -81,6 +82,7 @@ class VteWidget(Vte.Terminal):
             "HISTFILESIZE": "0",
             "PS1": "\\h@\\u \\W -->: ",
             "PROMPT_COMMAND": f"{osc7};{existing_pc}" if existing_pc else osc7,
+            "PATH": f"{self._SCRIPT_PTH}/bin:{os.environ.get('PATH', '')}",
         })
 
         env = [f"{k}={v}" for k, v in env_dict.items()]
@@ -88,13 +90,11 @@ class VteWidget(Vte.Terminal):
         self.spawn_async(
             Vte.PtyFlags.DEFAULT,
             self._USER_HOME,
-            ["/bin/bash"],
+            ["/bin/bash", "--rcfile", f"{self._SCRIPT_PTH}/bashrc"],
             env,
             GLib.SpawnFlags.DEFAULT,
             None, None, -1, None, None,
         )
-
-        self.set_scrollback_lines(15000)
 
     def _handle_destroy(self, terminal):
         logger.debug("Destroying terminal...")

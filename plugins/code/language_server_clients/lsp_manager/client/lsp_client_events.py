@@ -5,6 +5,7 @@ import os
 
 # Application imports
 from ..dto.code.lsp.lsp_messages import get_message_obj
+from ..dto.code.lsp.lsp_messages import cancel_notification
 from ..dto.code.lsp.lsp_messages import didopen_notification
 from ..dto.code.lsp.lsp_messages import didsave_notification
 from ..dto.code.lsp.lsp_messages import didclose_notification
@@ -139,9 +140,16 @@ class LSPClientEvents:
         params["position"]["line"]           = data["line"]
         params["position"]["character"]      = data["column"]
 
-        self.send_request( method, params )
+        self.send_notification( method, params )
 
     def _lsp_completion(self, data: dict):
+        method = "$/cancelRequest",
+        params = cancel_notification["params"]
+
+        params["id"] = self._message_id
+
+        self.send_request( method, params )
+
         method = "textDocument/completion"
         params = completion_request["params"]
 

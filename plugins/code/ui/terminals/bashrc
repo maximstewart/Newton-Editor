@@ -1,0 +1,9 @@
+# Exports Variable Settings
+if [ -e .bash_exports ]; then
+    source .bash_exports
+fi
+
+# Auto complete -- Note: Must have bash-completion package
+if [ -f /etc/bash_completion ]; then
+ . /etc/bash_completion
+fi

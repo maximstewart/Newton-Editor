@@ -52,10 +52,10 @@ class Provider(GObject.GObject, GtkSource.CompletionProvider):
 
     def do_get_activation(self):
         """ The context for when a provider will show results """
-#        return GtkSource.CompletionActivation.NONE
-        return GtkSource.CompletionActivation.USER_REQUESTED
-#        return GtkSource.CompletionActivation.INTERACTIVE
-#        return GtkSource.CompletionActivation.USER_REQUESTED | GtkSource.CompletionActivation.INTERACTIVE
+        # return GtkSource.CompletionActivation.NONE
+        # return GtkSource.CompletionActivation.USER_REQUESTED
+        # return GtkSource.CompletionActivation.INTERACTIVE
+        return GtkSource.CompletionActivation.USER_REQUESTED | GtkSource.CompletionActivation.INTERACTIVE
 
     def do_populate(self, context):
         results   = self.response_cache.filter_with_context(context)

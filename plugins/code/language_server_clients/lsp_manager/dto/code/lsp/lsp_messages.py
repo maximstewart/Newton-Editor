@@ -40,6 +40,12 @@ content_part = {
 	}
 }
 
+cancel_notification = {
+  "method": "$/cancelRequest",
+  "params": {
+    "id": -1
+  }
+}
 
 didopen_notification = {
 	"method": "textDocument/didOpen",
@@ -114,7 +120,6 @@ didchange_notification_range = {
 	    ]
 	}
 }
-
 
 # CompletionTriggerKind = 1 | 2 | 3;
 # export const Invoked: 1 = 1;

@@ -17,7 +17,7 @@ class SearchReplaceMixin(SearchMixin, ReplaceMixin):
         search_text = entry.get_text()
         buffer      = self.active_view.get_buffer()
 
-        if not buffer.get_has_selection() and search_text: return
+        if not buffer.get_has_selection() and not search_text: return
         if self.mode_bttn_box.in_selection: return
 
         start_itr, end_itr = buffer.get_selection_bounds()

@@ -38,6 +38,7 @@ LANGUAGES = {
     "json": load_language("json"),
     "java": load_language("java"),
     "c": load_language("c"),
+    "csrc": load_language("c"),
     "cpp": load_language("cpp"),
     "go": load_language("go")
 }
