@@ -1,6 +1,8 @@
 # Python imports
+import base64
 
 # Lib imports
+from gi.repository import GLib
 
 # Application imports
 from plugins import plugins_controller
@@ -27,6 +29,8 @@ class CodeBase:
     def _subscribe_to_events(self):
         event_system.subscribe("handle-file", self._load_ipc_file)
         event_system.subscribe("handle-files", self._load_ipc_files)
+        event_system.subscribe("get-current-buffer-pipe", self._get_current_buffer_pipe)
+        event_system.subscribe("update-current-buffer-pipe", self._update_current_buffer_pipe)
 
     def _load_controllers(self):
         files_controller        = FilesController()
@@ -61,3 +65,33 @@ class CodeBase:
     def _load_ipc_files(self, uris: list):
         active_view = self.controller_manager["source_views"].signal_mapper.active_view
         active_view._on_uri_data_received(uris)
+
+    def _get_current_buffer_pipe(self):
+        active_view = self.controller_manager["source_views"].signal_mapper.active_view
+        buffer      = active_view.get_buffer()
+
+        return buffer.get_text(
+            buffer.get_start_iter(),
+            buffer.get_end_iter()
+        )
+
+    def _update_current_buffer_pipe(self, data: str):
+        if not data: return
+
+        def do_update_current_buffer_pipe(data: str):
+            data        = base64.b64decode(data).decode()
+            active_view = self.controller_manager["source_views"].signal_mapper.active_view
+            buffer      = active_view.get_buffer()
+
+            buffer.delete(
+                buffer.get_start_iter(),
+                buffer.get_end_iter()
+            )
+
+            buffer.insert(
+                buffer.get_start_iter(),
+                data,
+                -1
+            )
+
+        GLib.idle_add(do_update_current_buffer_pipe, data)
