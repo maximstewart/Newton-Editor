@@ -350,6 +350,54 @@ def commit_completion_text(buffer, text: str, marker_manager = None):
     coordinator.commit(plan)
 
 
+def commit_native_insert_mirror(buffer, text: str, marker_manager):
+    if not text or not marker_manager:
+        return
+
+    if not marker_manager.buffer_markers:
+        return
+
+    coordinator = buffer.edit_coordinator
+    plan        = coordinator.create_plan()
+    marker_runs = []
+
+    for marker in marker_manager.buffer_markers.values():
+        start_mark = marker["start_mark"]
+        end_mark   = marker["end_mark"]
+        start = buffer.get_iter_at_mark(start_mark).get_offset()
+        end   = buffer.get_iter_at_mark(end_mark).get_offset()
+
+        if start > end:
+            start, end = end, start
+
+        if marker["is_selection"] and end > start:
+            plan.operations.append(
+                EditOperation.replace(start, end, text)
+            )
+        else:
+            plan.operations.append(
+                EditOperation.insert(start, text)
+            )
+
+        marker["is_selection"] = False
+        marker_runs.append((start, start_mark, end_mark))
+
+    def mapped_target(origin: int) -> int:
+        shift = sum(
+            operation.delta
+            for operation in plan.operations
+            if operation.start < origin
+        )
+        return origin + len(text) + shift
+
+    for origin, start_mark, end_mark in marker_runs:
+        cursor_offset = mapped_target(origin)
+        plan.mark_positions.append((start_mark, cursor_offset))
+        plan.mark_positions.append((end_mark, cursor_offset))
+
+    coordinator.commit(plan, emit_text_changed = False)
+
+
 def commit_autopair(
     buffer,
     left_block: str,

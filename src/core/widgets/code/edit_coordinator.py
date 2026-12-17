@@ -82,7 +82,11 @@ class TextEditCoordinator:
             length   = self.buffer.get_char_count()
         )
 
-    def commit(self, plan: EditPlan) -> EditCommit:
+    def commit(
+        self,
+        plan: EditPlan,
+        emit_text_changed: bool = True
+    ) -> EditCommit:
         operations = self._normalize_operations(plan)
 
         if plan.revision != self.buffer.revision:
@@ -155,7 +159,9 @@ class TextEditCoordinator:
             mark_positions = tuple(mark_positions)
         )
 
-        self._emit_commit_events(commit, event_records, was_modified)
+        self._emit_commit_events(
+            commit, event_records, was_modified, emit_text_changed
+        )
 
         logger.debug(
             f"Edit transaction commit: file={self.file.fname} "
@@ -314,7 +320,8 @@ class TextEditCoordinator:
         self,
         commit: EditCommit,
         event_records: list[_EditEventRecord],
-        was_modified: bool
+        was_modified: bool,
+        emit_text_changed: bool = True
     ):
         if self.buffer.get_modified() != was_modified:
             event = Event_Factory.create_event(
@@ -324,12 +331,13 @@ class TextEditCoordinator:
             )
             self.file.emit(event)
 
-        event = Event_Factory.create_event(
-            "text_changed",
-            file   = self.file,
-            buffer = self.buffer
-        )
-        self.file.emit(event)
+        if emit_text_changed:
+            event = Event_Factory.create_event(
+                "text_changed",
+                file   = self.file,
+                buffer = self.buffer
+            )
+            self.file.emit(event)
 
         for record in event_records:
             self._emit_operation_event(commit, record)

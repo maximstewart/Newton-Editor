@@ -17,6 +17,7 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 
 from .source_buffer import SourceBuffer
 from .edit_coordinator import TextEditCoordinator
+from .edit_intent import commit_native_insert_mirror
 
 
 
@@ -33,6 +34,11 @@ class SourceFile(GtkSource.File):
         self.edit_coordinator: TextEditCoordinator \
             = TextEditCoordinator(self.buffer, self)
         self.buffer.edit_coordinator = self.edit_coordinator
+
+        self._native_insert_active    = False
+        self._native_modified_changed = False
+        self._native_flush_scheduled  = False
+        self._pending_native_inserts: list[dict] = []
 
         self._set_signals()
 
@@ -52,6 +58,9 @@ class SourceFile(GtkSource.File):
         ...
 
     def _after_changed(self, buffer: SourceBuffer):
+        if self._native_insert_active:
+            return
+
         event = Event_Factory.create_event(
             "text_changed",
             file   = self,
@@ -65,6 +74,8 @@ class SourceFile(GtkSource.File):
         location: Gtk.TextIter,
         text: str, length: int
     ):
+        self._native_insert_active = True
+
         itr = location.copy()
         event = Event_Factory.create_event(
             "text_insert",
@@ -78,10 +89,6 @@ class SourceFile(GtkSource.File):
             length   = len(text)
         )
 
-        # Note: 'idle_add' needed b/c markers don't get thir positions
-        #      updated relative to the initial insert.
-        #      If not used, seg faults galor during multi insert.
-        # GLib.idle_add(self.emit, event)
         self.emit(event)
 
     def _after_insert_text(
@@ -90,26 +97,75 @@ class SourceFile(GtkSource.File):
         location: Gtk.TextIter,
         text: str, length: int
     ):
+        self._native_insert_active = True
+
         end_itr   = location.copy()
         start_itr = end_itr.copy()
         start_itr.backward_chars( len(text) )
 
-        event = Event_Factory.create_event(
-            "text_inserted",
-            file     = self,
-            buffer   = self.buffer,
-            revision = buffer.revision,
-            offset   = start_itr.get_offset(),
-            line     = start_itr.get_line(),
-            column   = start_itr.get_line_offset(),
-            text     = text,
-            length   = len(text)
-        )
+        self._pending_native_inserts.append({
+            "revision": buffer.revision,
+            "offset":   start_itr.get_offset(),
+            "line":     start_itr.get_line(),
+            "column":   start_itr.get_line_offset(),
+            "text":     text
+        })
 
-        # Note: 'idle_add' needed b/c markers don't get thir positions
-        #      updated relative to the initial insert.
-        #      If not used, seg faults galor during multi insert.
-        GLib.idle_add(self.emit, event)
+        if not self._native_flush_scheduled:
+            self._native_flush_scheduled = True
+            GLib.idle_add(self._flush_native_inserts)
+
+    def _flush_native_inserts(self):
+        self._native_flush_scheduled = False
+
+        pending = self._pending_native_inserts
+        self._pending_native_inserts = []
+
+        try:
+            for record in pending:
+                text = record["text"]
+                if not text: continue
+
+                event = Event_Factory.create_event(
+                    "text_inserted",
+                    file             = self,
+                    buffer           = self.buffer,
+                    revision         = record["revision"],
+                    offset           = record["offset"],
+                    line             = record["line"],
+                    column           = record["column"],
+                    text             = text,
+                    length           = len(text),
+                    from_transaction = True
+                )
+                self.emit(event)
+
+                marker_manager = self.buffer.marker_manager
+                if marker_manager:
+                    commit_native_insert_mirror(
+                        self.buffer, text, marker_manager
+                    )
+
+                if self._native_modified_changed:
+                    self._native_modified_changed = False
+                    event = Event_Factory.create_event(
+                        "modified_changed",
+                        file   = self,
+                        buffer = self.buffer
+                    )
+                    self.emit(event)
+
+                event = Event_Factory.create_event(
+                    "text_changed",
+                    file   = self,
+                    buffer = self.buffer
+                )
+                self.emit(event)
+        finally:
+            self._native_insert_active    = False
+            self._native_modified_changed = False
+
+        return False
 
     def _mark_set(
         self,
@@ -126,6 +182,10 @@ class SourceFile(GtkSource.File):
         ...
 
     def _modified_changed(self, buffer: SourceBuffer):
+        if self._native_insert_active:
+            self._native_modified_changed = True
+            return
+
         event = Event_Factory.create_event(
             "modified_changed",
             file = self,
@@ -173,9 +233,7 @@ class SourceFile(GtkSource.File):
     def _load_data(self, text: str, is_new: bool = True):
         undo_manager = self.buffer.get_undo_manager()
 
-        self.buffer.block_changed_signal()
-        self.buffer.block_changed_after_signal()
-        self.buffer.block_modified_changed_signal()
+        self.buffer.suspend_edit_signals()
 
         def move_insert_to_start():
             start_itr = self.buffer.get_start_iter()
@@ -200,9 +258,7 @@ class SourceFile(GtkSource.File):
             )
             self.emit(eve)
 
-        self.buffer.unblock_changed_signal()
-        self.buffer.unblock_changed_after_signal()
-        self.buffer.unblock_modified_changed_signal()
+        self.buffer.resume_edit_signals()
 
     def is_externally_modified(self) -> bool:
         if self.fname == "buffer": return
