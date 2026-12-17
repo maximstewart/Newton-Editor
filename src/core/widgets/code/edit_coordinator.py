@@ -83,6 +83,23 @@ class TextEditCoordinator:
         cursor_offset = self._validate_position(plan.cursor_offset, final_length)
         selection     = self._validate_selection(plan.selection, final_length)
 
+        if not operations:
+            if selection:
+                start_itr = self.buffer.get_iter_at_offset(selection[0])
+                end_itr   = self.buffer.get_iter_at_offset(selection[1])
+                self.buffer.select_range(start_itr, end_itr)
+            elif cursor_offset is not None:
+                self.buffer.place_cursor(
+                    self.buffer.get_iter_at_offset(cursor_offset)
+                )
+
+            return EditCommit(
+                revision      = self.buffer.revision,
+                operations    = (),
+                cursor_offset = cursor_offset,
+                selection     = selection
+            )
+
         logger.debug(
             f"Edit transaction start: file={self.file.fname} "
             f"revision={self.buffer.revision} operations={operations}"

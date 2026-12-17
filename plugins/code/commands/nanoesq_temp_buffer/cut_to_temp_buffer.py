@@ -8,6 +8,8 @@ gi.require_version('GtkSource', '4')
 from gi.repository import GtkSource
 
 # Application imports
+from core.widgets.code.edit_coordinator import EditOperation
+
 from .helpers import clear_temp_cut_buffer_delayed, set_temp_cut_buffer_delayed
 
 
@@ -44,14 +46,21 @@ class Handler:
         if not hasattr(view, "_cut_buffer"):
             view._cut_buffer = ""
 
-        text = buffer.get_text(start_itr, end_itr, True)
+        text         = buffer.get_text(start_itr, end_itr, True)
+        start_offset = start_itr.get_offset()
+        end_offset   = end_itr.get_offset()
 
         if not text.endswith("\n"):
             text += "\n"
 
         view._cut_buffer += text
 
-        buffer.delete(start_itr, end_itr)
-        buffer.place_cursor(start_itr)
+        coordinator = buffer.edit_coordinator
+        plan        = coordinator.create_plan()
+        plan.operations.append(
+            EditOperation.delete(start_offset, end_offset)
+        )
+        plan.cursor_offset = start_offset
+        coordinator.commit(plan)
 
         set_temp_cut_buffer_delayed(view)

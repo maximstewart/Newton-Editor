@@ -13,6 +13,7 @@ from .controllers.files_controller import FilesController
 from .controllers.commands_controller import CommandsController
 from .controllers.completion_controller import CompletionController
 from .controllers.views.source_views_controller import SourceViewsController
+from .edit_coordinator import EditOperation
 
 
 
@@ -82,16 +83,13 @@ class CodeBase:
             data        = base64.b64decode(data).decode()
             active_view = self.controller_manager["source_views"].signal_mapper.active_view
             buffer      = active_view.get_buffer()
+            coordinator = buffer.edit_coordinator
 
-            buffer.delete(
-                buffer.get_start_iter(),
-                buffer.get_end_iter()
+            plan = coordinator.create_plan()
+            plan.operations.append(
+                EditOperation.replace(0, plan.length, data)
             )
-
-            buffer.insert(
-                buffer.get_start_iter(),
-                data,
-                -1
-            )
+            plan.cursor_offset = len(data)
+            coordinator.commit(plan)
 
         GLib.idle_add(do_update_current_buffer_pipe, data)

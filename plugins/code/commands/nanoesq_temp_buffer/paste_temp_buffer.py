@@ -9,6 +9,8 @@ from gi.repository import GLib
 from gi.repository import GtkSource
 
 # Application imports
+from core.widgets.code.edit_coordinator import EditOperation
+
 from .helpers import clear_temp_cut_buffer_delayed, set_temp_cut_buffer_delayed
 
 
@@ -26,10 +28,15 @@ class Handler2:
 
         clear_temp_cut_buffer_delayed(view)
 
-        buffer     = view.get_buffer()
-        itr        = buffer.get_iter_at_mark( buffer.get_insert() )
-        insert_itr = itr.copy()
+        buffer        = view.get_buffer()
+        insert_itr    = buffer.get_iter_at_mark( buffer.get_insert() )
+        insert_offset = insert_itr.get_offset()
+        coordinator   = buffer.edit_coordinator
 
-        buffer.insert(insert_itr, view._cut_buffer, -1)
+        plan = coordinator.create_plan()
+        plan.operations.append(
+            EditOperation.insert(insert_offset, view._cut_buffer)
+        )
+        coordinator.commit(plan)
 
         set_temp_cut_buffer_delayed(view)
