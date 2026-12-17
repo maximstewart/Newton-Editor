@@ -14,8 +14,6 @@ from ....edit_intent import (
     get_printable_char
 )
 
-from ..marker_manager import MarkerManager
-
 from .source_view_base_state import SourceViewsBaseState
 
 
@@ -24,8 +22,7 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
     def __init__(self):
         super(SourceViewsMultiInsertState, self).__init__()
 
-        self.cursor_action: CursorAction   = None
-        self.marker_manager: MarkerManager = MarkerManager()
+        self.cursor_action: CursorAction = None
 
 
     def move_cursor(
@@ -34,6 +31,7 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
     ):
         is_forward    = count > 0
         buffer        = source_view.get_buffer()
+        marker_manager = source_view.marker_manager
 
         start_mark    = buffer.get_insert()
         end_mark      = buffer.get_selection_bound()
@@ -41,11 +39,14 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         end_itr       = buffer.get_iter_at_mark(end_mark)
         has_selection = not start_itr.equal(end_itr)
 
+        if not marker_manager:
+            return True
+
         step_map      = {
-            Gtk.MovementStep.LOGICAL_POSITIONS: ("char", self.marker_manager.move_by_char),
-            Gtk.MovementStep.VISUAL_POSITIONS:  ("char", self.marker_manager.move_by_char),
-            Gtk.MovementStep.WORDS:             ("word", self.marker_manager.move_by_word),
-            Gtk.MovementStep.DISPLAY_LINES:     ("line", self.marker_manager.move_by_line),
+            Gtk.MovementStep.LOGICAL_POSITIONS: ("char", marker_manager.move_by_char),
+            Gtk.MovementStep.VISUAL_POSITIONS:  ("char", marker_manager.move_by_char),
+            Gtk.MovementStep.WORDS:             ("word", marker_manager.move_by_word),
+            Gtk.MovementStep.DISPLAY_LINES:     ("line", marker_manager.move_by_line),
         }
 
         kind, move_fn = step_map[step]
@@ -53,7 +54,7 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
 
         if ignore_leader: return True
 
-        self.marker_manager._proc_move(
+        marker_manager._proc_move(
             buffer,
             is_forward,
             is_selection,
@@ -71,27 +72,30 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         return True
 
     def key_press_event(self, source_view, event, key_mapper):
-        char = key_mapper.get_raw_keyname(event).upper()
-        self.is_control = key_mapper.is_control(event)
-        self.is_shift   = key_mapper.is_shift(event)
-        self.is_super   = key_mapper.is_super(event)
+        char         = key_mapper.get_raw_keyname(event).upper()
+        is_control   = key_mapper.is_control(event)
+        is_shift     = key_mapper.is_shift(event)
+        is_super     = key_mapper.is_super(event)
+        marker_manager = source_view.marker_manager
 
         if char.upper() in ["BACKSPACE", "DELETE"]:
             commit_delete_input(
                 source_view.get_buffer(),
                 char.upper(),
-                self.marker_manager
+                marker_manager
             )
             return True
 
         if char.upper() in ("RETURN", "KP_ENTER", "ENTER"):
             commit_newline_input(
                 source_view.get_buffer(),
-                self.marker_manager
+                marker_manager
             )
             return True
 
-        if self._do_cursor_moved(source_view, char):
+        if self._do_cursor_moved(
+            source_view, char, is_control, is_shift, is_super
+        ):
             return True
 
         return super().key_press_event(source_view, event, key_mapper)
@@ -101,7 +105,7 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         if not text: return False
 
         commit_text_input(
-            source_view.get_buffer(), text, self.marker_manager
+            source_view.get_buffer(), text, source_view.marker_manager
         )
         return True
 
@@ -109,9 +113,13 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         return True
 
     def button_release_event(self, source_view, event):
-        self.marker_manager.button_release_event(source_view, event)
+        if source_view.marker_manager:
+            source_view.marker_manager.button_release_event(source_view, event)
 
-    def _do_cursor_moved(self, source_view, char: str):
+    def _do_cursor_moved(
+        self, source_view, char: str,
+        is_control: bool, is_shift: bool, is_super: bool
+    ):
         key = char.upper()
         if key not in {"LEFT", "RIGHT", "UP", "DOWN"}: return False
 
@@ -127,14 +135,14 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         step  = \
             Gtk.MovementStep.VISUAL_POSITIONS if is_horizontal else Gtk.MovementStep.DISPLAY_LINES
         count = direction
-        is_selection = self.is_shift
+        is_selection = is_shift
 
         if is_horizontal:
-            if self.is_control:
+            if is_control:
                 step = Gtk.MovementStep.WORDS
-            if self.is_control and self.is_shift:
+            if is_control and is_shift:
                 is_selection = True
-            if self.is_super:
+            if is_super:
                 return self.move_cursor(
                     source_view,
                     step,
@@ -144,7 +152,7 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
                     ignore_leader = True,
                 )
         else:
-            if self.is_super:
+            if is_super:
                 return self.move_cursor(
                     source_view,
                     step,

@@ -173,10 +173,12 @@ class MarkerManager(MarkSupportMixin):
             self.move_to_offset(offset, itr_)
 
     def _apply_selection(self, buffer, start_itr, end_itr):
+        tag = buffer.get_tag_table().lookup("selection") or self.selection_tag
+
         if start_itr.compare(end_itr) <= 0:
-            buffer.apply_tag(self.selection_tag, start_itr, end_itr)
+            buffer.apply_tag(tag, start_itr, end_itr)
         else:
-            buffer.apply_tag(self.selection_tag, end_itr, start_itr)
+            buffer.apply_tag(tag, end_itr, start_itr)
 
 
     def button_release_event(self, source_view, event):

@@ -31,9 +31,10 @@ class MarkSupportMixin:
             tag_table.add(self.selection_tag)
 
     def clear_highlight(self, buffer):
-        if not self.selection_tag: return
+        tag = buffer.get_tag_table().lookup("selection")
+        if not tag: return
         start_itr, end_itr = buffer.get_bounds()
-        buffer.remove_tag(self.selection_tag, start_itr, end_itr)
+        buffer.remove_tag(tag, start_itr, end_itr)
 
     def move_to_offset(self, offset, start_itr):
         line_itr = start_itr.copy()
