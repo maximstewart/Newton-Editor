@@ -102,17 +102,6 @@ class ClientManagerEventsMixin:
         uri = self._uri(f.fpath)
         self._activate(f.ftype)
 
-        start_it = event.location.copy()
-        end_it   = event.location.copy()
-
-        if event.length > 1:
-            start_it.backward_chars(event.length)
-
-        sl, sc = self._iter_pos(start_it)
-        el, ec = self._iter_pos(end_it)
-        sc -= 0 if event.length > 1 else 1
-        ec -= 1
-
         version = self._version(c, uri, bump = True)
 
         c._lsp_did_change_range({
@@ -120,10 +109,10 @@ class ClientManagerEventsMixin:
             "language_id": f.ftype,
             "version": version,
             "text": event.text,
-            "line": sl,
-            "column": sc,
-            "end_line": el,
-            "end_column": ec,
+            "line": event.line,
+            "column": event.column,
+            "end_line": event.line,
+            "end_column": event.column,
         })
 
         it = event.buffer.get_iter_at_mark(event.buffer.get_insert())
@@ -138,12 +127,11 @@ class ClientManagerEventsMixin:
         uri = self._uri(f.fpath)
         self._activate(f.ftype)
 
-        start_it, end_it = event.start.copy(), event.end.copy()
-        if start_it.compare(end_it) > 0:
-            start_it, end_it = end_it, start_it
+        sl, sc = event.start_line, event.start_column
+        el, ec = event.end_line, event.end_column
 
-        sl, sc = self._iter_pos(start_it)
-        el, ec = self._iter_pos(end_it)
+        if (sl, sc) > (el, ec):
+            sl, sc, el, ec = el, ec, sl, sc
 
         version = self._version(c, uri, bump = True)
 

@@ -1,12 +1,7 @@
 # Python imports
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 # Lib imports
-import gi
-
-gi.require_version('Gtk', '3.0')
-
-from gi.repository import Gtk
 
 # Application imports
 from .code_event import CodeEvent
@@ -15,6 +10,9 @@ from .code_event import CodeEvent
 
 @dataclass
 class TextInsertEvent(CodeEvent):
-    location: Gtk.TextIter = None
-    text: str              = ""
-    length: int            = 0
+    revision: int = 0
+    offset: int   = 0
+    line: int     = 0
+    column: int   = 0
+    text: str     = ""
+    length: int   = 0

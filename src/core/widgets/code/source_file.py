@@ -65,13 +65,17 @@ class SourceFile(GtkSource.File):
         location: Gtk.TextIter,
         text: str, length: int
     ):
+        itr = location.copy()
         event = Event_Factory.create_event(
             "text_insert",
             file     = self,
             buffer   = self.buffer,
-            location = location,
+            revision = buffer.revision,
+            offset   = itr.get_offset(),
+            line     = itr.get_line(),
+            column   = itr.get_line_offset(),
             text     = text,
-            length   = length
+            length   = len(text)
         )
 
         # Note: 'idle_add' needed b/c markers don't get thir positions
@@ -86,13 +90,20 @@ class SourceFile(GtkSource.File):
         location: Gtk.TextIter,
         text: str, length: int
     ):
+        end_itr   = location.copy()
+        start_itr = end_itr.copy()
+        start_itr.backward_chars( len(text) )
+
         event = Event_Factory.create_event(
             "text_inserted",
             file     = self,
             buffer   = self.buffer,
-            location = location,
+            revision = buffer.revision,
+            offset   = start_itr.get_offset(),
+            line     = start_itr.get_line(),
+            column   = start_itr.get_line_offset(),
             text     = text,
-            length   = length
+            length   = len(text)
         )
 
         # Note: 'idle_add' needed b/c markers don't get thir positions
@@ -124,12 +135,21 @@ class SourceFile(GtkSource.File):
         self.emit(event)
 
     def _delete_range(self, buffer: SourceBuffer, start: Gtk.TextIter, end: Gtk.TextIter):
+        start_itr = start.copy()
+        end_itr   = end.copy()
+
         event = Event_Factory.create_event(
             "delete_range",
-            file   = self,
-            buffer = buffer,
-            start  = start,
-            end    = end,
+            file         = self,
+            buffer       = buffer,
+            revision     = buffer.revision,
+            start_offset = start_itr.get_offset(),
+            end_offset   = end_itr.get_offset(),
+            start_line   = start_itr.get_line(),
+            start_column = start_itr.get_line_offset(),
+            end_line     = end_itr.get_line(),
+            end_column   = end_itr.get_line_offset(),
+            text         = buffer.get_text(start_itr, end_itr, True)
         )
 
         self.emit(event)

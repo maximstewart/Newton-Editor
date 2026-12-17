@@ -1,12 +1,7 @@
 # Python imports
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 # Lib imports
-import gi
-
-gi.require_version('Gtk', '3.0')
-
-from gi.repository import Gtk
 
 # Application imports
 from .code_event import CodeEvent
@@ -15,5 +10,11 @@ from .code_event import CodeEvent
 
 @dataclass
 class DeleteRangeEvent(CodeEvent):
-    start: Gtk.TextIter = None
-    end: Gtk.TextIter   = None
+    revision: int     = 0
+    start_offset: int = 0
+    end_offset: int   = 0
+    start_line: int   = 0
+    start_column: int = 0
+    end_line: int     = 0
+    end_column: int   = 0
+    text: str         = ""

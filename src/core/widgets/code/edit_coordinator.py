@@ -58,6 +58,16 @@ class EditCommit:
     selection: tuple[int, int] | None
 
 
+@dataclass(frozen = True)
+class _EditEventRecord:
+    operation: EditOperation
+    start_line: int
+    start_column: int
+    end_line: int
+    end_column: int
+    deleted_text: str
+
+
 
 class TextEditCoordinator:
     def __init__(self, buffer, file):
@@ -105,8 +115,9 @@ class TextEditCoordinator:
             f"revision={self.buffer.revision} operations={operations}"
         )
 
-        buffer       = self.buffer
-        was_modified = buffer.get_modified()
+        buffer         = self.buffer
+        was_modified   = buffer.get_modified()
+        event_records  = self._build_event_records(operations)
 
         buffer.begin_user_action()
         buffer.suspend_edit_signals()
@@ -133,7 +144,7 @@ class TextEditCoordinator:
             selection     = selection
         )
 
-        self._emit_commit_events(commit, operations, was_modified)
+        self._emit_commit_events(commit, event_records, was_modified)
 
         logger.debug(
             f"Edit transaction commit: file={self.file.fname} "
@@ -225,10 +236,45 @@ class TextEditCoordinator:
         buffer.delete(start_itr, end_itr)
         buffer.insert(buffer.get_iter_at_offset(operation.start), operation.text, -1)
 
+    def _build_event_records(
+        self,
+        operations: list[EditOperation]
+    ) -> list[_EditEventRecord]:
+        records = []
+        buffer  = self.buffer
+
+        for operation in operations:
+            start_itr  = buffer.get_iter_at_offset(operation.start)
+            start_line = start_itr.get_line()
+            start_col  = start_itr.get_line_offset()
+
+            if operation.kind == "insert":
+                end_line     = start_line
+                end_col      = start_col
+                deleted_text = ""
+            else:
+                end_itr      = buffer.get_iter_at_offset(operation.end)
+                end_line     = end_itr.get_line()
+                end_col      = end_itr.get_line_offset()
+                deleted_text = buffer.get_text(start_itr, end_itr, True)
+
+            records.append(
+                _EditEventRecord(
+                    operation    = operation,
+                    start_line   = start_line,
+                    start_column = start_col,
+                    end_line     = end_line,
+                    end_column   = end_col,
+                    deleted_text = deleted_text
+                )
+            )
+
+        return records
+
     def _emit_commit_events(
         self,
         commit: EditCommit,
-        operations: list[EditOperation],
+        event_records: list[_EditEventRecord],
         was_modified: bool
     ):
         if self.buffer.get_modified() != was_modified:
@@ -246,57 +292,45 @@ class TextEditCoordinator:
         )
         self.file.emit(event)
 
-        for operation in operations:
-            self._emit_operation_event(operation, operations)
+        for record in event_records:
+            self._emit_operation_event(commit, record)
 
     def _emit_operation_event(
         self,
-        operation: EditOperation,
-        operations: list[EditOperation]
+        commit: EditCommit,
+        record: _EditEventRecord
     ):
+        operation = record.operation
+
         if operation.kind in ("delete", "replace"):
-            start_offset = self._final_offset(operation.start, operations)
-            end_offset   = self._final_offset(operation.start, operations)
-
-            if operation.kind == "delete":
-                # Use the original span length clamped against the final buffer.
-                max_offset   = self.buffer.get_char_count()
-                end_offset   = min(start_offset + (operation.end - operation.start), max_offset)
-
             event = Event_Factory.create_event(
                 "delete_range",
-                file   = self.file,
-                buffer = self.buffer,
-                start  = self.buffer.get_iter_at_offset(start_offset),
-                end    = self.buffer.get_iter_at_offset(end_offset)
+                file         = self.file,
+                buffer       = self.buffer,
+                revision     = commit.revision,
+                start_offset = operation.start,
+                end_offset   = operation.end,
+                start_line   = record.start_line,
+                start_column = record.start_column,
+                end_line     = record.end_line,
+                end_column   = record.end_column,
+                text         = record.deleted_text
             )
             self.file.emit(event)
 
         if operation.kind in ("insert", "replace") and operation.text:
-            end_offset = \
-                self._final_offset(operation.start, operations) + len(operation.text)
-            end_offset = min(end_offset, self.buffer.get_char_count())
-
             event = Event_Factory.create_event(
                 "text_inserted",
                 file     = self.file,
                 buffer   = self.buffer,
-                location = self.buffer.get_iter_at_offset(end_offset),
+                revision = commit.revision,
+                offset   = operation.start,
+                line     = record.start_line,
+                column   = record.start_column,
                 text     = operation.text,
                 length   = len(operation.text)
             )
             self.file.emit(event)
-
-    def _final_offset(
-        self,
-        offset: int,
-        operations: list[EditOperation]
-    ) -> int:
-        return offset + sum(
-            operation.delta
-            for operation in operations
-            if operation.start < offset
-        )
 
 
 
