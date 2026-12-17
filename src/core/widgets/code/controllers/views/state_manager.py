@@ -78,9 +78,15 @@ class SourceViewStateManager:
         self.bind_marker_manager(source_view)
 
     def bind_marker_manager(self, source_view):
+        buffer = source_view.get_buffer()
+
         if source_view.state == SourceViewStates.MULTIINSERT:
-            source_view.marker_manager = \
+            marker_manager = \
                 self.states[SourceViewStates.MULTIINSERT].marker_manager
         else:
-            source_view.marker_manager = None
+            marker_manager = None
+
+        source_view.marker_manager = marker_manager
+        if buffer:
+            buffer.marker_manager = marker_manager
 

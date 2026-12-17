@@ -25,6 +25,7 @@ class SourceBuffer(GtkSource.Buffer):
         self.is_processing_completion: bool = False
         self.revision: int                 = 0
         self.edit_coordinator              = None
+        self.marker_manager                = None
 
         self.connect("changed", self._on_changed_revision)
 

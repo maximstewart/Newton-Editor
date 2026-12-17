@@ -87,7 +87,12 @@ def commit_text_input(buffer, text: str, marker_manager = None):
     coordinator.commit(plan)
 
 
-def commit_delete_input(buffer, direction: str, marker_manager = None):
+def commit_delete_input(
+    buffer,
+    direction: str,
+    marker_manager = None,
+    selection_only: bool = False
+):
     direction   = direction.upper()
     coordinator = buffer.edit_coordinator
     plan        = coordinator.create_plan()
@@ -99,6 +104,9 @@ def commit_delete_input(buffer, direction: str, marker_manager = None):
     ) -> tuple[tuple[int, int] | None, int]:
         if has_selection and end > start:
             return (start, end), start
+
+        if selection_only:
+            return None, start
 
         if direction == "BACKSPACE":
             if start <= 0:
@@ -279,6 +287,63 @@ def commit_newline_input(buffer, marker_manager = None):
 
     for origin, inserted_length, start_mark, end_mark in marker_runs:
         cursor_offset = mapped_target(origin, inserted_length)
+        plan.mark_positions.append((start_mark, cursor_offset))
+        plan.mark_positions.append((end_mark, cursor_offset))
+
+    coordinator.commit(plan)
+
+
+def commit_completion_text(buffer, text: str, marker_manager = None):
+    if not text: return
+
+    coordinator = buffer.edit_coordinator
+    plan        = coordinator.create_plan()
+    marker_runs = []
+
+    def word_range_at(offset: int) -> tuple[int, int]:
+        start_itr = buffer.get_iter_at_offset(offset)
+        end_itr   = start_itr.copy()
+
+        if not start_itr.starts_word():
+            start_itr.backward_word_start()
+
+        if not end_itr.ends_word() and not end_itr.ends_line():
+            end_itr.forward_word_end()
+
+        return start_itr.get_offset(), end_itr.get_offset()
+
+    leader_offset = \
+        buffer.get_iter_at_mark( buffer.get_insert() ).get_offset()
+    leader_start, leader_end = word_range_at(leader_offset)
+    plan.operations.append(
+        EditOperation.replace(leader_start, leader_end, text)
+    )
+
+    if marker_manager:
+        for marker in marker_manager.buffer_markers.values():
+            start_mark = marker["start_mark"]
+            end_mark   = marker["end_mark"]
+            offset = buffer.get_iter_at_mark(start_mark).get_offset()
+            start, end = word_range_at(offset)
+
+            plan.operations.append(
+                EditOperation.replace(start, end, text)
+            )
+            marker["is_selection"] = False
+            marker_runs.append((start, start_mark, end_mark))
+
+    def mapped_target(origin: int) -> int:
+        shift = sum(
+            operation.delta
+            for operation in plan.operations
+            if operation.start < origin
+        )
+        return origin + len(text) + shift
+
+    plan.cursor_offset = mapped_target(leader_start)
+
+    for origin, start_mark, end_mark in marker_runs:
+        cursor_offset = mapped_target(origin)
         plan.mark_positions.append((start_mark, cursor_offset))
         plan.mark_positions.append((end_mark, cursor_offset))
 

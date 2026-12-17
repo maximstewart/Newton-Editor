@@ -3,10 +3,16 @@
 # Lib imports
 import gi
 
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+
+from gi.repository import Gdk
+from gi.repository import Gtk
 from gi.repository import GLib
 
 # Application imports
 from ...source_view import SourceView
+from ...edit_intent import commit_delete_input, commit_text_input
 
 
 
@@ -58,7 +64,9 @@ class SourceViewSignalMapper:
             "button-press-event":   self._button_press_event,
             "button-release-event": self._button_release_event,
             "scroll-event":         self._scroll_event,
-            "populate-popup":       self._populate_popup
+            "populate-popup":       self._populate_popup,
+            "paste-clipboard":      self._paste_clipboard,
+            "cut-clipboard":        self._cut_clipboard
         }
 
     def _focus_in_event(self, source_view: SourceView, eve):
@@ -87,3 +95,29 @@ class SourceViewSignalMapper:
 
     def _populate_popup(self, source_view: SourceView, menu):
         return self.state_manager.handle_populate_popup(source_view, menu, self.emit)
+
+    def _paste_clipboard(self, source_view: SourceView):
+        source_view.stop_emission_by_name("paste-clipboard")
+
+        clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        text      = clipboard.wait_for_text()
+        if not text: return
+
+        buffer         = source_view.get_buffer()
+        marker_manager = getattr(source_view, "marker_manager", None)
+        commit_text_input(buffer, text, marker_manager)
+
+    def _cut_clipboard(self, source_view: SourceView):
+        source_view.stop_emission_by_name("cut-clipboard")
+
+        buffer = source_view.get_buffer()
+        if not buffer.get_has_selection(): return
+
+        start_itr, end_itr = buffer.get_selection_bounds()
+        text = buffer.get_text(start_itr, end_itr, True)
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
+
+        marker_manager = getattr(source_view, "marker_manager", None)
+        commit_delete_input(
+            buffer, "DELETE", marker_manager, selection_only = True
+        )
