@@ -20,14 +20,16 @@ class SearchReplaceMixin(SearchMixin, ReplaceMixin):
         if not buffer.get_has_selection() and not search_text: return
         if self.mode_bttn_box.in_selection: return
 
-        start_itr, end_itr = buffer.get_selection_bounds()
-        entry.set_text(
-            buffer.get_text(
-                start_itr,
-                end_itr,
-                include_hidden_chars = False
+        try:
+            start_itr, end_itr = buffer.get_selection_bounds()
+            entry.set_text(
+                buffer.get_text(
+                    start_itr,
+                    end_itr,
+                    include_hidden_chars = False
+                )
             )
-        )
+        except: ...
 
     def _find_entry_search_change(self, entry):
         search_text        = entry.get_text()
