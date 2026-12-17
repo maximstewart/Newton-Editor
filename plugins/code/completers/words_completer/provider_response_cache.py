@@ -44,11 +44,16 @@ class ProviderResponseCache(ProviderResponseCacheBase):
         ...
 
     def _clear_temp_delay(self):
-        if self._temp_timeout_id:
+        if self._temp_timeout_id is not None:
             GLib.source_remove(self._temp_timeout_id)
+            self._temp_timeout_id = None
 
     def _set_temp_delay(self, buffer):
+        self._clear_temp_delay()
+
         def run_refresh_update(buffer):
+            self._temp_timeout_id = None
+
             with ThreadPoolExecutor(max_workers = 1) as executor:
                 executor.submit(self._handle_change, buffer)
 
