@@ -19,9 +19,6 @@ class SourceViewsReadOnlyState(SourceViewsBaseState):
     def focus_in_event(self, source_view, eve, emit):
         return True
 
-    def insert_text(self, file, text):
-        return True
-
     def move_cursor(self, source_view, step, count, extend_selection, emit):
         return True
 

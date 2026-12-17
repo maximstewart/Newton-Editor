@@ -22,7 +22,6 @@ class SourceBuffer(GtkSource.Buffer):
             "modified_changed",
             "delete_range",
         )
-        self.is_processing_completion: bool = False
         self.revision: int                 = 0
         self.edit_coordinator              = None
         self.marker_manager                = None
@@ -69,36 +68,6 @@ class SourceBuffer(GtkSource.Buffer):
         handler_id = self._handler_ids.get(name)
         if handler_id is not None:
             self.handler_unblock(handler_id)
-
-    def block_changed_signal(self):
-        self._block_handler("changed")
-
-    def block_changed_after_signal(self):
-        self._block_handler("after_changed")
-
-    def block_insert_after_signal(self):
-        self._block_handler("after_insert_text")
-
-    def block_modified_changed_signal(self):
-        self._block_handler("modified_changed")
-
-    def block_delete_range(self):
-        self._block_handler("delete_range")
-
-    def unblock_changed_signal(self):
-        self._unblock_handler("changed")
-
-    def unblock_changed_after_signal(self):
-        self._unblock_handler("after_changed")
-
-    def unblock_insert_after_signal(self):
-        self._unblock_handler("after_insert_text")
-
-    def unblock_modified_changed_signal(self):
-        self._unblock_handler("modified_changed")
-
-    def unblock_delete_range(self):
-        self._unblock_handler("delete_range")
 
     def suspend_edit_signals(self):
         for name in self._edit_signal_names:

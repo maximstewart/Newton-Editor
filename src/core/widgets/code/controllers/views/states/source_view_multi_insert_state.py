@@ -28,45 +28,6 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         self.marker_manager: MarkerManager = MarkerManager()
 
 
-    def insert_text(self, file, text: str) -> bool:
-        if not self.marker_manager.buffer_markers: return False
-
-        buffer = file.buffer
-
-        if buffer.is_processing_completion:
-            return self._insert_completion_text(buffer, text)
-
-        def insert_text(start_itr, end_itr = None):
-            if not end_itr:
-                buffer.insert(start_itr, text, -1)
-                return
-
-            buffer.delete(start_itr, end_itr)
-            buffer.insert(start_itr, text, -1)
-
-        self.marker_manager.apply_to_marks(buffer, insert_text)
-        return True
-
-    def _insert_completion_text(self, buffer, text: str) -> bool:
-        buffer.is_processing_completion = False
-
-        def replace_word(start_itr, end_itr = None):
-            if not end_itr:
-                end_itr = start_itr.copy()
-
-            if not start_itr.starts_word():
-                start_itr.backward_word_start()
-
-            if not end_itr.ends_word():
-                end_itr.forward_word_end()
-
-            buffer.delete(start_itr, end_itr)
-            buffer.insert(start_itr, text, -1)
-
-        self.marker_manager.apply_to_marks(buffer, replace_word)
-
-        return True
-
     def move_cursor(
         self, source_view, step, count, is_selection,
         emit = None, ignore_leader: bool = False

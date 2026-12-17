@@ -35,32 +35,6 @@ class MarkSupportMixin:
         start_itr, end_itr = buffer.get_bounds()
         buffer.remove_tag(self.selection_tag, start_itr, end_itr)
 
-    def apply_to_marks(self, buffer, operation):
-        buffer.block_insert_after_signal()
-        buffer.begin_user_action()
-
-        try:
-            with buffer.freeze_notify():
-                for mark_hash in self.buffer_markers:
-                    marker        = self.buffer_markers[mark_hash]
-                    start_mark    = marker["start_mark"]
-                    end_mark      = marker["end_mark"]
-                    has_selection = marker["is_selection"]
-
-                    start_itr     = buffer.get_iter_at_mark(start_mark)
-                    end_itr       = buffer.get_iter_at_mark(end_mark)
-
-                    if has_selection:
-                        operation(start_itr, end_itr)
-                        self.collapse_selection(
-                            buffer, mark_hash, start_mark, end_mark, False
-                        )
-                    else:
-                        operation(start_itr)
-        finally:
-            buffer.end_user_action()
-            buffer.unblock_insert_after_signal()
-
     def move_to_offset(self, offset, start_itr):
         line_itr = start_itr.copy()
 

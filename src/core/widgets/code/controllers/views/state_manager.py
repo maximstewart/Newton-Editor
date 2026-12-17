@@ -27,9 +27,6 @@ class SourceViewStateManager:
     def handle_focus_in_event(self, source_view, eve, emit):
         return self.states[source_view.state].focus_in_event(source_view, eve, emit)
 
-    def handle_insert_text(self, source_view, file, text):
-        return self.states[source_view.state].insert_text(file, text)
-
     def handle_move_cursor(self, source_view, step, count, extend_selection, emit):
         return self.states[source_view.state].move_cursor(
             source_view, step, count, extend_selection, emit

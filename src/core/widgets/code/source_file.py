@@ -76,21 +76,6 @@ class SourceFile(GtkSource.File):
     ):
         self._native_insert_active = True
 
-        itr = location.copy()
-        event = Event_Factory.create_event(
-            "text_insert",
-            file     = self,
-            buffer   = self.buffer,
-            revision = buffer.revision,
-            offset   = itr.get_offset(),
-            line     = itr.get_line(),
-            column   = itr.get_line_offset(),
-            text     = text,
-            length   = len(text)
-        )
-
-        self.emit(event)
-
     def _after_insert_text(
         self,
         buffer: SourceBuffer,
@@ -135,8 +120,7 @@ class SourceFile(GtkSource.File):
                     line             = record["line"],
                     column           = record["column"],
                     text             = text,
-                    length           = len(text),
-                    from_transaction = True
+                    length           = len(text)
                 )
                 self.emit(event)
 

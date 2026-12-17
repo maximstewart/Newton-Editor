@@ -46,9 +46,6 @@ class SourceViewSignalMapper:
         for signal, handler in signal_mappings.items():
             source_view.disconnect_by_func(handler)
 
-    def insert_text(self, file, string: str):
-        return self.state_manager.handle_insert_text(self.active_view, file, string)
-
     def _scroll_to_iter(self):
         buffer = self.active_view.get_buffer()
         itr    = buffer.get_iter_at_mark( buffer.get_insert() )

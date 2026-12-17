@@ -375,8 +375,7 @@ class TextEditCoordinator:
                 line             = record.start_line,
                 column           = record.start_column,
                 text             = operation.text,
-                length           = len(operation.text),
-                from_transaction = True
+                length           = len(operation.text)
             )
             self.file.emit(event)
 

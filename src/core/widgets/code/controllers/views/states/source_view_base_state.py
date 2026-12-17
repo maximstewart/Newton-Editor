@@ -25,10 +25,6 @@ class SourceViewsBaseState:
         event = Event_Factory.create_event("focused_view", view = source_view)
         emit(event)
 
-    def insert_text(self, file, text: str):
-
-        return True
-
     def move_cursor(self, source_view, step, count, extend_selection, emit):
         buffer = source_view.get_buffer()
         itr    = buffer.get_iter_at_mark( buffer.get_insert() )
