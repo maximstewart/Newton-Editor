@@ -70,7 +70,8 @@ class Handler:
         **kwargs
     ):
         logger.debug("Command: Autopairs")
-        marker_manager = getattr(view, "marker_manager", None)
+        buffer         = view.get_buffer()
+        marker_manager = getattr(buffer, "marker_manager", None)
         autopairs.handle_word_wrap(
-            view.get_buffer(), char_str, marker_manager
+            buffer, char_str, marker_manager
         )

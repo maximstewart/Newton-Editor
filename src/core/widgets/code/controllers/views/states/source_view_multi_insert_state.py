@@ -31,7 +31,7 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
     ):
         is_forward    = count > 0
         buffer        = source_view.get_buffer()
-        marker_manager = source_view.marker_manager
+        marker_manager = buffer.marker_manager
 
         start_mark    = buffer.get_insert()
         end_mark      = buffer.get_selection_bound()
@@ -76,7 +76,7 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         is_control   = key_mapper.is_control(event)
         is_shift     = key_mapper.is_shift(event)
         is_super     = key_mapper.is_super(event)
-        marker_manager = source_view.marker_manager
+        marker_manager = source_view.get_buffer().marker_manager
 
         if char.upper() in ["BACKSPACE", "DELETE"]:
             commit_delete_input(
@@ -104,17 +104,17 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         text = get_printable_char(eve, key_mapper)
         if not text: return False
 
-        commit_text_input(
-            source_view.get_buffer(), text, source_view.marker_manager
-        )
+        buffer = source_view.get_buffer()
+        commit_text_input(buffer, text, buffer.marker_manager)
         return True
 
     def button_press_event(self, source_view, event):
         return True
 
     def button_release_event(self, source_view, event):
-        if source_view.marker_manager:
-            source_view.marker_manager.button_release_event(source_view, event)
+        buffer = source_view.get_buffer()
+        if buffer.marker_manager:
+            buffer.marker_manager.button_release_event(source_view, event)
 
     def _do_cursor_moved(
         self, source_view, char: str,

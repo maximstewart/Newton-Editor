@@ -43,7 +43,10 @@ class FilesController(ControllerBase, list):
         event.response = files
 
     def new_file(self, event: Code_Event_Types.AddNewFileEvent):
+        from .views.marker_manager import MarkerManager
+
         file           = SourceFile()
+        file.buffer.marker_manager = MarkerManager()
         file.emit      = self.emit
         file.emit_to   = self.emit_to
 

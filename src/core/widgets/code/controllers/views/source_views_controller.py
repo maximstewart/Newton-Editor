@@ -13,7 +13,6 @@ from libs.dto.states import SourceViewStates
 
 from ...source_view import SourceView
 
-from .marker_manager import MarkerManager
 from .state_manager import SourceViewStateManager
 from .signal_mapper import SourceViewSignalMapper
 
@@ -103,11 +102,9 @@ class SourceViewsController(ControllerBase, list):
             if not event.next_file:
                 if source_view.state in [SourceViewStates.INDEPENDENT, SourceViewStates.READONLY]: continue
                 source_view.command.exec("new_file")
-                self.state_manager.bind_marker_manager(source_view)
                 continue
 
             source_view.set_buffer(event.next_file.buffer)
-            self.state_manager.bind_marker_manager(source_view)
 
     def _remove_source_view(self, event: Code_Event_Types.RemovedFileEvent):
         event   = Event_Factory.create_event("removed_source_view", view = event.view)
@@ -119,9 +116,7 @@ class SourceViewsController(ControllerBase, list):
     def create_source_view(self, state: SourceViewStates = SourceViewStates.INSERT):
         scrolled_win: Gtk.ScrolledWindow = Gtk.ScrolledWindow()
         source_view: SourceView          = SourceView(state)
-        source_view.marker_manager       = MarkerManager()
         source_view.command              = self._get_command_system()
-        self.state_manager.bind_marker_manager(source_view)
 
         scrolled_win.set_hexpand(True)
         scrolled_win.set_vexpand(True)

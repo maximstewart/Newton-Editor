@@ -14,14 +14,26 @@ from gi.repository import Gtk
 
 class MarkSupportMixin:
     def clear_mark_sets(self, source_view):
-        buffer = source_view.get_buffer()
-        self.clear_highlight(buffer)
+        self.clear_for_buffer(source_view.get_buffer())
 
-        for mark_set in self.buffer_markers.values():
-            start_mark, end_mark, is_selection = mark_set.values()
-            start_mark.set_visible(False)
-            buffer.delete_mark(start_mark)
-            buffer.delete_mark(end_mark)
+    def clear_for_buffer(self, buffer):
+        if buffer:
+            self.clear_highlight(buffer)
+
+        for mark_set in list(self.buffer_markers.values()):
+            start_mark = mark_set.get("start_mark")
+            end_mark   = mark_set.get("end_mark")
+
+            if start_mark and not start_mark.get_deleted():
+                start_mark.set_visible(False)
+                mark_buffer = start_mark.get_buffer()
+                if mark_buffer:
+                    mark_buffer.delete_mark(start_mark)
+
+            if end_mark and not end_mark.get_deleted():
+                mark_buffer = end_mark.get_buffer()
+                if mark_buffer:
+                    mark_buffer.delete_mark(end_mark)
 
         self.buffer_markers.clear()
 

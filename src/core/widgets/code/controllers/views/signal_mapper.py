@@ -29,7 +29,6 @@ class SourceViewSignalMapper:
 
     def set_buffer_to_active_view(self, buffer):
         self.active_view.set_buffer(buffer)
-        self.state_manager.bind_marker_manager(self.active_view)
         self.active_view.command.exec("update_info_bar")
         GLib.idle_add(self._scroll_to_iter)
 
@@ -69,7 +68,6 @@ class SourceViewSignalMapper:
 
     def _focus_in_event(self, source_view: SourceView, eve):
         self.active_view = source_view
-        self.state_manager.bind_marker_manager(source_view)
         return self.state_manager.handle_focus_in_event(source_view, eve, self.emit)
 
     def _move_cursor(self, source_view: SourceView, step, count, extend_selection):
@@ -103,7 +101,7 @@ class SourceViewSignalMapper:
         if not text: return
 
         buffer         = source_view.get_buffer()
-        marker_manager = getattr(source_view, "marker_manager", None)
+        marker_manager = buffer.marker_manager
         commit_text_input(buffer, text, marker_manager)
 
     def _cut_clipboard(self, source_view: SourceView):
@@ -116,7 +114,7 @@ class SourceViewSignalMapper:
         text = buffer.get_text(start_itr, end_itr, True)
         Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
 
-        marker_manager = getattr(source_view, "marker_manager", None)
+        marker_manager = buffer.marker_manager
         commit_delete_input(
             buffer, "DELETE", marker_manager, selection_only = True
         )

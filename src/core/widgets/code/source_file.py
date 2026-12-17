@@ -89,12 +89,13 @@ class SourceFile(GtkSource.File):
         start_itr.backward_chars( len(text) )
 
         self._pending_native_inserts.append({
-            "revision": buffer.revision,
-            "offset":   start_itr.get_offset(),
-            "line":     start_itr.get_line(),
-            "column":   start_itr.get_line_offset(),
-            "text":     text,
-            "mirror":   not buffer.is_in_history_action
+            "revision":       buffer.revision,
+            "offset":         start_itr.get_offset(),
+            "line":           start_itr.get_line(),
+            "column":         start_itr.get_line_offset(),
+            "text":           text,
+            "mirror":         not buffer.is_in_history_action,
+            "marker_manager": buffer.marker_manager
         })
 
         if not self._native_flush_scheduled:
@@ -128,7 +129,7 @@ class SourceFile(GtkSource.File):
                 self.emit(event)
 
                 if record.get("mirror", True):
-                    marker_manager = self.buffer.marker_manager
+                    marker_manager = record.get("marker_manager")
                     if marker_manager:
                         commit_native_insert_mirror(
                             self.buffer, text, marker_manager
@@ -322,6 +323,10 @@ class SourceFile(GtkSource.File):
         return file
 
     def close(self):
+        marker_manager = getattr(self.buffer, "marker_manager", None)
+        if marker_manager:
+            marker_manager.clear_for_buffer(self.buffer)
+
         del self.buffer
 
     def emit(self, event: Code_Event_Types.CodeEvent):

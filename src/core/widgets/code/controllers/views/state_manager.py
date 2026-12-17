@@ -68,15 +68,9 @@ class SourceViewStateManager:
 
         if not is_control and source_view.state == SourceViewStates.MULTIINSERT:
             logger.debug("Entered Regular Insert Mode...")
-            if source_view.marker_manager:
-                source_view.marker_manager.clear_mark_sets(source_view)
+            buffer = source_view.get_buffer()
+            if buffer and buffer.marker_manager:
+                buffer.marker_manager.clear_mark_sets(source_view)
 
             source_view.state = SourceViewStates.INSERT
-
-        self.bind_marker_manager(source_view)
-
-    def bind_marker_manager(self, source_view):
-        buffer = source_view.get_buffer()
-        if buffer:
-            buffer.marker_manager = source_view.marker_manager
 
