@@ -52,7 +52,8 @@ class SourceViewsController(ControllerBase, list):
         elif isinstance(event, Code_Event_Types.SetActiveFileEvent):
             self.signal_mapper.set_buffer_to_active_view(event.buffer)
         elif isinstance(event, Code_Event_Types.TextInsertedEvent):
-            self.signal_mapper.insert_text(event.file, event.text)
+            if not event.from_transaction:
+                self.signal_mapper.insert_text(event.file, event.text)
 
     def _register_command(self, event: Code_Event_Types.RegisterCommandEvent):
         if not isinstance(event.binding, list):

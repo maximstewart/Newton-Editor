@@ -59,13 +59,17 @@ class SourceViewsBaseState:
         modkeys_states = key_mapper.get_modkeys_states(eve)
 
         if is_future:   return True
-        if not command: return False
+        if not command:
+            return self._handle_text_input_intent(source_view, eve, key_mapper)
 
         response = source_view.command.exec_with_args(
             command, source_view, char_str, modkeys_states
         )
 
         return True if not response else response
+
+    def _handle_text_input_intent(self, source_view, eve, key_mapper):
+        return False
 
     def key_release_event(self, source_view, eve, key_mapper):
         command        = key_mapper._key_release_event(eve)

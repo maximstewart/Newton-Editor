@@ -48,6 +48,7 @@ class EditPlan:
     operations: list[EditOperation] = field(default_factory = list)
     cursor_offset: int | None       = None
     selection: tuple[int, int] | None = None
+    mark_positions: list[tuple[object, int]] = field(default_factory = list)
 
 
 @dataclass(frozen = True)
@@ -56,6 +57,7 @@ class EditCommit:
     operations: tuple[EditOperation, ...]
     cursor_offset: int | None
     selection: tuple[int, int] | None
+    mark_positions: tuple[tuple[object, int], ...] = ()
 
 
 @dataclass(frozen = True)
@@ -89,9 +91,12 @@ class TextEditCoordinator:
                 f"buffer is at {self.buffer.revision}"
             )
 
-        final_length  = plan.length + sum(op.delta for op in operations)
-        cursor_offset = self._validate_position(plan.cursor_offset, final_length)
-        selection     = self._validate_selection(plan.selection, final_length)
+        final_length   = plan.length + sum(op.delta for op in operations)
+        cursor_offset  = self._validate_position(plan.cursor_offset, final_length)
+        selection      = self._validate_selection(plan.selection, final_length)
+        mark_positions = self._validate_mark_positions(
+            plan.mark_positions, final_length
+        )
 
         if not operations:
             if selection:
@@ -103,11 +108,14 @@ class TextEditCoordinator:
                     self.buffer.get_iter_at_offset(cursor_offset)
                 )
 
+            self._apply_mark_positions(mark_positions)
+
             return EditCommit(
-                revision      = self.buffer.revision,
-                operations    = (),
-                cursor_offset = cursor_offset,
-                selection     = selection
+                revision       = self.buffer.revision,
+                operations     = (),
+                cursor_offset  = cursor_offset,
+                selection      = selection,
+                mark_positions = tuple(mark_positions)
             )
 
         logger.debug(
@@ -133,15 +141,18 @@ class TextEditCoordinator:
                     buffer.select_range(start_itr, end_itr)
                 elif cursor_offset is not None:
                     buffer.place_cursor( buffer.get_iter_at_offset(cursor_offset) )
+
+                self._apply_mark_positions(mark_positions)
         finally:
             buffer.resume_edit_signals()
             buffer.end_user_action()
 
         commit = EditCommit(
-            revision      = buffer.revision,
-            operations    = tuple(operations),
-            cursor_offset = cursor_offset,
-            selection     = selection
+            revision       = buffer.revision,
+            operations     = tuple(operations),
+            cursor_offset  = cursor_offset,
+            selection      = selection,
+            mark_positions = tuple(mark_positions)
         )
 
         self._emit_commit_events(commit, event_records, was_modified)
@@ -218,6 +229,34 @@ class TextEditCoordinator:
         self._validate_position(end, length)
 
         return (start, end)
+
+    def _validate_mark_positions(
+        self,
+        mark_positions: list[tuple[object, int]],
+        length: int
+    ) -> list[tuple[object, int]]:
+        validated = []
+
+        for mark, offset in mark_positions:
+            if mark is None or mark.get_deleted():
+                raise EditTransactionException(
+                    "Cannot target a deleted or missing mark"
+                )
+
+            validated.append(
+                (mark, self._validate_position(offset, length))
+            )
+
+        return validated
+
+    def _apply_mark_positions(
+        self,
+        mark_positions: list[tuple[object, int]]
+    ):
+        for mark, offset in mark_positions:
+            self.buffer.move_mark(
+                mark, self.buffer.get_iter_at_offset(offset)
+            )
 
     def _apply_operation(self, operation: EditOperation):
         buffer    = self.buffer
@@ -321,14 +360,15 @@ class TextEditCoordinator:
         if operation.kind in ("insert", "replace") and operation.text:
             event = Event_Factory.create_event(
                 "text_inserted",
-                file     = self.file,
-                buffer   = self.buffer,
-                revision = commit.revision,
-                offset   = operation.start,
-                line     = record.start_line,
-                column   = record.start_column,
-                text     = operation.text,
-                length   = len(operation.text)
+                file             = self.file,
+                buffer           = self.buffer,
+                revision         = commit.revision,
+                offset           = operation.start,
+                line             = record.start_line,
+                column           = record.start_column,
+                text             = operation.text,
+                length           = len(operation.text),
+                from_transaction = True
             )
             self.file.emit(event)
 

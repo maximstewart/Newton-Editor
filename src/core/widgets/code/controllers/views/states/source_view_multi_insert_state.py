@@ -9,6 +9,8 @@ from gi.repository import Gtk
 from libs.event_factory import Event_Factory
 from libs.dto.states import CursorAction
 
+from ....edit_intent import commit_text_input, get_printable_char
+
 from ..marker_manager import MarkerManager
 
 from .source_view_base_state import SourceViewsBaseState
@@ -121,6 +123,15 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
             return True
 
         return super().key_press_event(source_view, event, key_mapper)
+
+    def _handle_text_input_intent(self, source_view, eve, key_mapper):
+        text = get_printable_char(eve, key_mapper)
+        if not text: return False
+
+        commit_text_input(
+            source_view.get_buffer(), text, self.marker_manager
+        )
+        return True
 
     def button_press_event(self, source_view, event):
         return True
