@@ -16,6 +16,7 @@ from gi.repository import Gio
 from libs.event_factory import Event_Factory, Code_Event_Types
 
 from .source_buffer import SourceBuffer
+from .edit_coordinator import TextEditCoordinator
 
 
 
@@ -29,6 +30,9 @@ class SourceFile(GtkSource.File):
         self.ftype: str           = "buffer"
         self.was_deleted: bool    = False
         self.buffer: SourceBuffer = SourceBuffer()
+        self.edit_coordinator: TextEditCoordinator \
+            = TextEditCoordinator(self.buffer, self)
+        self.buffer.edit_coordinator = self.edit_coordinator
 
         self._set_signals()
 

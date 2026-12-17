@@ -23,6 +23,10 @@ class SourceBuffer(GtkSource.Buffer):
             "delete_range",
         )
         self.is_processing_completion: bool = False
+        self.revision: int                 = 0
+        self.edit_coordinator              = None
+
+        self.connect("changed", self._on_changed_revision)
 
         self.create_tag(
             "search-highlight",
@@ -30,6 +34,9 @@ class SourceBuffer(GtkSource.Buffer):
             foreground = "black"
         )
 
+
+    def _on_changed_revision(self, buffer):
+        self.revision += 1
 
     def set_signals(
         self,
@@ -53,10 +60,14 @@ class SourceBuffer(GtkSource.Buffer):
         }
 
     def _block_handler(self, name: str):
-        self.handler_block(self._handler_ids[name])
+        handler_id = self._handler_ids.get(name)
+        if handler_id is not None:
+            self.handler_block(handler_id)
 
     def _unblock_handler(self, name: str):
-        self.handler_unblock(self._handler_ids[name])
+        handler_id = self._handler_ids.get(name)
+        if handler_id is not None:
+            self.handler_unblock(handler_id)
 
     def block_changed_signal(self):
         self._block_handler("changed")
