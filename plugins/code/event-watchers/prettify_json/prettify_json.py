@@ -9,6 +9,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
 
 # Application imports
+from core.widgets.code.edit_coordinator import EditOperation
 
 
 
@@ -19,10 +20,12 @@ def add_prettify_json(buffer, menu):
         data    = buffer.get_text(start_itr, end_itr, False)
         text    = json.dumps(json.loads(data), separators = (',', ':'), indent = 4)
 
-        buffer.begin_user_action()
-        buffer.delete(start_itr, end_itr)
-        buffer.insert(start_itr, text)
-        buffer.end_user_action()
+        coordinator = buffer.edit_coordinator
+        plan        = coordinator.create_plan()
+        plan.operations.append(
+            EditOperation.replace(0, plan.length, text)
+        )
+        coordinator.commit(plan)
 
     item = Gtk.MenuItem(label = "Prettify JSON")
     item.connect("activate", on_prettify_json, buffer)

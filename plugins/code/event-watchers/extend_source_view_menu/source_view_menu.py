@@ -9,14 +9,17 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
 
 # Application imports
+from core.widgets.code.edit_coordinator import EditOperation
 
 
 
 def on_case_handle(menuitem, buffer, action):
     start_itr, \
     end_itr  = buffer.get_selection_bounds()
-    data     = buffer.get_text(start_itr, end_itr, False)
-    text     = data
+    start_offset = start_itr.get_offset()
+    end_offset   = end_itr.get_offset()
+    data         = buffer.get_text(start_itr, end_itr, False)
+    text         = data
 
     if action == "on_all_upper":
         text = data.upper()
@@ -29,10 +32,12 @@ def on_case_handle(menuitem, buffer, action):
     elif action == "on_title_strip":
         text = data.title().replace("-", "").replace("_", "").replace(" ", "")
 
-    buffer.begin_user_action()
-    buffer.delete(start_itr, end_itr)
-    buffer.insert(start_itr, text)
-    buffer.end_user_action()
+    coordinator = buffer.edit_coordinator
+    plan        = coordinator.create_plan()
+    plan.operations.append(
+        EditOperation.replace(start_offset, end_offset, text)
+    )
+    coordinator.commit(plan)
 
 
 
