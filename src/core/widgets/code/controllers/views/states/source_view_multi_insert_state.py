@@ -9,7 +9,9 @@ from gi.repository import Gtk
 from libs.event_factory import Event_Factory
 from libs.dto.states import CursorAction
 
-from ....edit_intent import commit_text_input, get_printable_char
+from ....edit_intent import (
+    commit_delete_input, commit_text_input, get_printable_char
+)
 
 from ..marker_manager import MarkerManager
 
@@ -112,7 +114,15 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         self.is_shift   = key_mapper.is_shift(event)
         self.is_super   = key_mapper.is_super(event)
 
-        if char.upper() in ["BACKSPACE", "DELETE", "ENTER"]:
+        if char.upper() in ["BACKSPACE", "DELETE"]:
+            commit_delete_input(
+                source_view.get_buffer(),
+                char.upper(),
+                self.marker_manager
+            )
+            return True
+
+        if char.upper() == "ENTER":
             self.marker_manager.process_cursor_action(
                 source_view.get_buffer(),
                 char.upper()

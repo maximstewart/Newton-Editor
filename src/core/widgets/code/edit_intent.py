@@ -87,6 +87,117 @@ def commit_text_input(buffer, text: str, marker_manager = None):
     coordinator.commit(plan)
 
 
+def commit_delete_input(buffer, direction: str, marker_manager = None):
+    direction   = direction.upper()
+    coordinator = buffer.edit_coordinator
+    plan        = coordinator.create_plan()
+    raw_ranges  = []
+    marker_runs = []
+
+    def deletion_for_cursor(
+        start: int, end: int, has_selection: bool
+    ) -> tuple[tuple[int, int] | None, int]:
+        if has_selection and end > start:
+            return (start, end), start
+
+        if direction == "BACKSPACE":
+            if start <= 0:
+                return None, start
+
+            itr = buffer.get_iter_at_offset(start).copy()
+            if not itr.backward_cursor_position():
+                return None, start
+
+            previous = itr.get_offset()
+            return (previous, start), previous
+
+        length = buffer.get_char_count()
+        if start >= length:
+            return None, start
+
+        itr = buffer.get_iter_at_offset(start).copy()
+        if not itr.forward_cursor_position():
+            return None, start
+
+        return (start, itr.get_offset()), start
+
+    if buffer.get_has_selection():
+        start_itr, end_itr = buffer.get_selection_bounds()
+        start = start_itr.get_offset()
+        end   = end_itr.get_offset()
+
+        if start > end:
+            start, end = end, start
+
+        has_selection = end > start
+    else:
+        start = buffer.get_iter_at_mark( buffer.get_insert() ).get_offset()
+        end   = start
+        has_selection = False
+
+    deletion_range, leader_origin = deletion_for_cursor(
+        start, end, has_selection
+    )
+    if deletion_range:
+        raw_ranges.append(deletion_range)
+
+    if marker_manager:
+        for marker in marker_manager.buffer_markers.values():
+            start_mark = marker["start_mark"]
+            end_mark   = marker["end_mark"]
+            start = buffer.get_iter_at_mark(start_mark).get_offset()
+            end   = buffer.get_iter_at_mark(end_mark).get_offset()
+
+            if start > end:
+                start, end = end, start
+
+            marker_has_selection = marker["is_selection"] and end > start
+            deletion_range, origin = deletion_for_cursor(
+                start, end, marker_has_selection
+            )
+            if deletion_range:
+                raw_ranges.append(deletion_range)
+
+            marker_runs.append((origin, start_mark, end_mark))
+            marker["is_selection"] = False
+
+    merged_ranges = []
+    for start, end in sorted(raw_ranges):
+        if start == end: continue
+
+        if merged_ranges and start < merged_ranges[-1][1]:
+            previous_start, previous_end = merged_ranges[-1]
+            merged_ranges[-1] = (previous_start, max(previous_end, end))
+        else:
+            merged_ranges.append((start, end))
+
+    for start, end in merged_ranges:
+        plan.operations.append(
+            EditOperation.delete(start, end)
+        )
+
+    def mapped_offset(origin: int) -> int:
+        offset = origin
+
+        for start, end in merged_ranges:
+            if end <= origin:
+                offset -= (end - start)
+            elif start < origin < end:
+                offset -= (origin - start)
+                break
+
+        return offset
+
+    plan.cursor_offset = mapped_offset(leader_origin)
+
+    for origin, start_mark, end_mark in marker_runs:
+        cursor_offset = mapped_offset(origin)
+        plan.mark_positions.append((start_mark, cursor_offset))
+        plan.mark_positions.append((end_mark, cursor_offset))
+
+    coordinator.commit(plan)
+
+
 def commit_autopair(
     buffer,
     left_block: str,

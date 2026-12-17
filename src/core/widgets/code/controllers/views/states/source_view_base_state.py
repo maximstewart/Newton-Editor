@@ -60,6 +60,9 @@ class SourceViewsBaseState:
 
         if is_future:   return True
         if not command:
+            if self._handle_editing_key_intent(source_view, eve, key_mapper):
+                return True
+
             return self._handle_text_input_intent(source_view, eve, key_mapper)
 
         response = source_view.command.exec_with_args(
@@ -67,6 +70,9 @@ class SourceViewsBaseState:
         )
 
         return True if not response else response
+
+    def _handle_editing_key_intent(self, source_view, eve, key_mapper):
+        return False
 
     def _handle_text_input_intent(self, source_view, eve, key_mapper):
         return False
