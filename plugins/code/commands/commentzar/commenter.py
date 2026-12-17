@@ -3,6 +3,8 @@
 # Lib imports
 
 # Application imports
+from core.widgets.code.edit_coordinator import EditOperation, offset_for_line_col
+
 from .mixins.code_comment_tags_mixin import CodeCommentTagsMixin
 
 
@@ -46,12 +48,22 @@ class Commenter(CodeCommentTagsMixin):
         else:
             stripped = f"{start_tag}{stripped}{end_tag}"
 
-        buffer.begin_user_action()
-        buffer.delete(start, end)
-        buffer.insert(start, indent + stripped)
-        buffer.end_user_action()
+        new_text     = indent + stripped
+        start_offset = start.get_offset()
+        end_offset   = end.get_offset()
+        full_text    = buffer.get_text(
+            buffer.get_start_iter(), buffer.get_end_iter(), True
+        )
+        final_text   = \
+            full_text[:start_offset] + new_text + full_text[end_offset:]
 
-        buffer.place_cursor(buffer.get_iter_at_line_offset(line, col))
+        coordinator = buffer.edit_coordinator
+        plan        = coordinator.create_plan()
+        plan.operations.append(
+            EditOperation.replace(start_offset, end_offset, new_text)
+        )
+        plan.cursor_offset = offset_for_line_col(final_text, line, col)
+        coordinator.commit(plan)
 
     def _bounds_comment(self, buffer, start_tag: str, end_tag: str, bounds):
         def indent_len(s): return len(s) - len(s.lstrip())
@@ -93,15 +105,23 @@ class Commenter(CodeCommentTagsMixin):
         if not end.ends_line():
             end.forward_to_line_end()
 
-        lines    = buffer.get_text(start, end, True).splitlines()
-        new_text = "\n".join(process(lines))
-
-        buffer.begin_user_action()
-        buffer.delete(start, end)
-        buffer.insert(start, new_text)
-        buffer.end_user_action()
-
-        buffer.select_range(
-            buffer.get_iter_at_line_offset(sline, scol),
-            buffer.get_iter_at_line_offset(eline, ecol),
+        lines        = buffer.get_text(start, end, True).splitlines()
+        new_text     = "\n".join(process(lines))
+        start_offset = start.get_offset()
+        end_offset   = end.get_offset()
+        full_text    = buffer.get_text(
+            buffer.get_start_iter(), buffer.get_end_iter(), True
         )
+        final_text   = \
+            full_text[:start_offset] + new_text + full_text[end_offset:]
+
+        coordinator = buffer.edit_coordinator
+        plan        = coordinator.create_plan()
+        plan.operations.append(
+            EditOperation.replace(start_offset, end_offset, new_text)
+        )
+        plan.selection = (
+            offset_for_line_col(final_text, sline, scol),
+            offset_for_line_col(final_text, eline, ecol)
+        )
+        coordinator.commit(plan)
