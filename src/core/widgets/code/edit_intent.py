@@ -85,3 +85,103 @@ def commit_text_input(buffer, text: str, marker_manager = None):
         plan.mark_positions.append((end_mark, cursor_offset))
 
     coordinator.commit(plan)
+
+
+def commit_autopair(
+    buffer,
+    left_block: str,
+    right_block: str,
+    marker_manager = None
+):
+    coordinator   = buffer.edit_coordinator
+    plan          = coordinator.create_plan()
+    marker_targets = []
+    leader_wrap   = None
+    leader_cursor = None
+
+    if buffer.get_has_selection():
+        start_itr, end_itr = buffer.get_selection_bounds()
+        start = start_itr.get_offset()
+        end   = end_itr.get_offset()
+
+        if start > end:
+            start, end = end, start
+
+        plan.operations.append(
+            EditOperation.insert(start, left_block)
+        )
+        plan.operations.append(
+            EditOperation.insert(end, right_block)
+        )
+        leader_wrap = (start, end)
+    else:
+        start = buffer.get_iter_at_mark( buffer.get_insert() ).get_offset()
+        plan.operations.append(
+            EditOperation.insert(
+                start, f"{left_block}{right_block}"
+            )
+        )
+        leader_cursor = start
+
+    if marker_manager:
+        for marker in marker_manager.buffer_markers.values():
+            start_mark = marker["start_mark"]
+            end_mark   = marker["end_mark"]
+            start = buffer.get_iter_at_mark(start_mark).get_offset()
+            end   = buffer.get_iter_at_mark(end_mark).get_offset()
+
+            if start > end:
+                start, end = end, start
+
+            if marker["is_selection"] and end > start:
+                plan.operations.append(
+                    EditOperation.insert(start, left_block)
+                )
+                plan.operations.append(
+                    EditOperation.insert(end, right_block)
+                )
+                marker_targets.append(
+                    (start, end, start_mark, end_mark, True)
+                )
+            else:
+                if marker["is_selection"]:
+                    marker["is_selection"] = False
+
+                plan.operations.append(
+                    EditOperation.insert(
+                        start, f"{left_block}{right_block}"
+                    )
+                )
+                marker_targets.append(
+                    (start, start, start_mark, end_mark, False)
+                )
+
+    def mapped_offset(origin: int) -> int:
+        return origin + sum(
+            operation.delta
+            for operation in plan.operations
+            if operation.start < origin
+        )
+
+    if leader_wrap:
+        start, end = leader_wrap
+        plan.selection = (
+            mapped_offset(start) + len(left_block),
+            mapped_offset(end)
+        )
+    else:
+        plan.cursor_offset = \
+            mapped_offset(leader_cursor) + len(left_block)
+
+    for start, end, start_mark, end_mark, is_selection in marker_targets:
+        if is_selection:
+            inner_start = mapped_offset(start) + len(left_block)
+            inner_end   = mapped_offset(end)
+            plan.mark_positions.append((start_mark, inner_start))
+            plan.mark_positions.append((end_mark, inner_end))
+        else:
+            cursor_offset = mapped_offset(start) + len(left_block)
+            plan.mark_positions.append((start_mark, cursor_offset))
+            plan.mark_positions.append((end_mark, cursor_offset))
+
+    coordinator.commit(plan)

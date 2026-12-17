@@ -20,6 +20,7 @@ class SourceView(GtkSource.View, SourceViewDnDMixin):
         super(SourceView, self).__init__()
 
         self.state         = state
+        self.marker_manager = None
 
         self.sibling_right = None
         self.sibling_left  = None

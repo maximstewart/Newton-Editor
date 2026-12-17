@@ -120,6 +120,7 @@ class SourceViewsController(ControllerBase, list):
         scrolled_win: Gtk.ScrolledWindow = Gtk.ScrolledWindow()
         source_view: SourceView          = SourceView(state)
         source_view.command              = self._get_command_system()
+        self.state_manager.bind_marker_manager(source_view)
 
         scrolled_win.set_hexpand(True)
         scrolled_win.set_vexpand(True)
