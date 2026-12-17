@@ -10,7 +10,8 @@ from libs.event_factory import Event_Factory
 from libs.dto.states import CursorAction
 
 from ....edit_intent import (
-    commit_delete_input, commit_text_input, get_printable_char
+    commit_delete_input, commit_newline_input, commit_text_input,
+    get_printable_char
 )
 
 from ..marker_manager import MarkerManager
@@ -122,12 +123,12 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
             )
             return True
 
-        if char.upper() == "ENTER":
-            self.marker_manager.process_cursor_action(
+        if char.upper() in ("RETURN", "KP_ENTER", "ENTER"):
+            commit_newline_input(
                 source_view.get_buffer(),
-                char.upper()
+                self.marker_manager
             )
-            return False
+            return True
 
         if self._do_cursor_moved(source_view, char):
             return True

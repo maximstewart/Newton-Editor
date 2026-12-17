@@ -198,6 +198,93 @@ def commit_delete_input(buffer, direction: str, marker_manager = None):
     coordinator.commit(plan)
 
 
+def commit_newline_input(buffer, marker_manager = None):
+    coordinator = buffer.edit_coordinator
+    plan        = coordinator.create_plan()
+    marker_runs = []
+
+    def newline_text_at(offset: int) -> str:
+        itr        = buffer.get_iter_at_offset(offset)
+        line_start = buffer.get_iter_at_line( itr.get_line() )
+        prefix     = buffer.get_text(line_start, itr, True)
+
+        indent = ""
+        for char in prefix:
+            if char not in (" ", "\t"):
+                break
+            indent += char
+
+        return f"\n{indent}"
+
+    if buffer.get_has_selection():
+        start_itr, end_itr = buffer.get_selection_bounds()
+        start = start_itr.get_offset()
+        end   = end_itr.get_offset()
+
+        if start > end:
+            start, end = end, start
+
+        text = newline_text_at(start)
+        plan.operations.append(
+            EditOperation.replace(start, end, text)
+        )
+        leader_origin = start
+        leader_length = len(text)
+    else:
+        start = buffer.get_iter_at_mark( buffer.get_insert() ).get_offset()
+        text  = newline_text_at(start)
+        plan.operations.append(
+            EditOperation.insert(start, text)
+        )
+        leader_origin = start
+        leader_length = len(text)
+
+    if marker_manager:
+        for marker in marker_manager.buffer_markers.values():
+            start_mark = marker["start_mark"]
+            end_mark   = marker["end_mark"]
+            start = buffer.get_iter_at_mark(start_mark).get_offset()
+            end   = buffer.get_iter_at_mark(end_mark).get_offset()
+
+            if start > end:
+                start, end = end, start
+
+            text = newline_text_at(start)
+
+            if marker["is_selection"] and end > start:
+                plan.operations.append(
+                    EditOperation.replace(start, end, text)
+                )
+            else:
+                plan.operations.append(
+                    EditOperation.insert(start, text)
+                )
+
+            marker["is_selection"] = False
+            marker_runs.append(
+                (start, len(text), start_mark, end_mark)
+            )
+
+    def mapped_target(origin: int, inserted_length: int) -> int:
+        shift = sum(
+            operation.delta
+            for operation in plan.operations
+            if operation.start < origin
+        )
+        return origin + inserted_length + shift
+
+    plan.cursor_offset = mapped_target(
+        leader_origin, leader_length
+    )
+
+    for origin, inserted_length, start_mark, end_mark in marker_runs:
+        cursor_offset = mapped_target(origin, inserted_length)
+        plan.mark_positions.append((start_mark, cursor_offset))
+        plan.mark_positions.append((end_mark, cursor_offset))
+
+    coordinator.commit(plan)
+
+
 def commit_autopair(
     buffer,
     left_block: str,

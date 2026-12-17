@@ -61,29 +61,6 @@ class MarkSupportMixin:
             buffer.end_user_action()
             buffer.unblock_insert_after_signal()
 
-    def process_cursor_action(self, buffer, action):
-        def remove_text(start_itr, end_itr = None):
-            if end_itr:
-                buffer.delete(start_itr, end_itr)
-                return
-
-            buffer.backspace(start_itr, interactive = True, default_editable = True)
-
-        def delete_text(start_itr, end_itr = None):
-            if end_itr:
-                buffer.delete(start_itr, end_itr)
-                return
-
-            start_itr.forward_char()
-            buffer.backspace(start_itr, interactive = True, default_editable = True)
-
-        if action == "BACKSPACE":
-            self.apply_to_marks(buffer, remove_text)
-        elif action == "DELETE":
-            self.apply_to_marks(buffer, delete_text)
-        elif action == "ENTER":
-            ...
-
     def move_to_offset(self, offset, start_itr):
         line_itr = start_itr.copy()
 
