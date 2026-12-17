@@ -5,6 +5,7 @@ import gi
 from gi.repository import GLib
 
 # Application imports
+from ..config import get_file_uri
 from libs.event_factory import Code_Event_Types
 
 
@@ -18,7 +19,7 @@ class ClientManagerEventsMixin:
         return controller
 
     def _uri(self, fpath: str) -> str:
-        return fpath if fpath.startswith("file://") else f"file://{fpath}"
+        return get_file_uri(fpath)
 
     def _text(self, buffer, *, hidden = False):
         return buffer.get_text(

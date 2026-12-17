@@ -1,9 +1,11 @@
 # Python imports
 import os
+from copy import deepcopy
 
 # Lib imports
 
 # Application imports
+from ..config import get_file_uri
 from ..dto.code.lsp.lsp_messages import get_message_obj
 from ..dto.code.lsp.lsp_messages import cancel_notification
 from ..dto.code.lsp.lsp_messages import didopen_notification
@@ -24,7 +26,7 @@ from ..dto.code.lsp.lsp_messages import exit_request
 class LSPClientEvents:
     def send_initialize_message(self):
         folder_name   = os.path.basename(self._workspace_path)
-        workspace_uri = f"file://{self._workspace_path}"
+        workspace_uri = get_file_uri(self._workspace_path)
 
         self._init_params["processId"]        = None
         self._init_params["rootPath"]         = self._workspace_path
@@ -49,19 +51,21 @@ class LSPClientEvents:
         self.send_notification("exit")
 
     def _lsp_did_open(self, data: dict):
-        method = "textDocument/didOpen"
-        params = didopen_notification["params"]
-        self.doc_vers[ data["uri"] ] = -1
+        method  = "textDocument/didOpen"
+        params  = deepcopy(didopen_notification["params"])
+        version = 1
+        self.doc_vers[ data["uri"] ] = version
 
         params["textDocument"]["uri"]        = data["uri"]
         params["textDocument"]["languageId"] = data["language_id"]
+        params["textDocument"]["version"]    = version
         params["textDocument"]["text"]       = data["text"]
 
         self.send_notification( method, params )
 
     def _lsp_did_save(self, data: dict):
         method = "textDocument/didSave"
-        params = didsave_notification["params"]
+        params = deepcopy(didsave_notification["params"])
 
         params["textDocument"]["uri"] = data["uri"]
         params["text"]                = data["text"]
@@ -70,7 +74,7 @@ class LSPClientEvents:
 
     def _lsp_did_close(self, data: dict):
         method = "textDocument/didClose"
-        params = didclose_notification["params"]
+        params = deepcopy(didclose_notification["params"])
 
         params["textDocument"]["uri"] = data["uri"]
 
@@ -78,7 +82,7 @@ class LSPClientEvents:
 
     def _lsp_did_change(self, data: dict):
         method = "textDocument/didChange"
-        params = didchange_notification["params"]
+        params = deepcopy(didchange_notification["params"])
 
         params["textDocument"]["uri"]        = data["uri"]
         params["textDocument"]["languageId"] = data["language_id"]
@@ -91,7 +95,7 @@ class LSPClientEvents:
 
     def _lsp_did_change_range(self, data: dict):
         method = "textDocument/didChange"
-        params = didchange_notification_range["params"]
+        params = deepcopy(didchange_notification_range["params"])
 
         params["textDocument"]["uri"]        = data["uri"]
         params["textDocument"]["languageId"] = data["language_id"]
@@ -110,7 +114,7 @@ class LSPClientEvents:
 
     def _lsp_definition(self, data: dict):
         method = "textDocument/definition"
-        params = definition_request["params"]
+        params = deepcopy(definition_request["params"])
 
         params["textDocument"]["uri"]        = data["uri"]
         params["textDocument"]["languageId"] = data["language_id"]
@@ -122,7 +126,7 @@ class LSPClientEvents:
 
     def _lsp_implementation(self, data: dict):
         method = "textDocument/implementation"
-        params = implementation_request["params"]
+        params = deepcopy(implementation_request["params"])
 
         params["textDocument"]["uri"]        = data["uri"]
         params["position"]["line"]           = data["line"]
@@ -132,7 +136,7 @@ class LSPClientEvents:
 
     def _lsp_references(self, data: dict):
         method = "textDocument/references"
-        params = references_request["params"]
+        params = deepcopy(references_request["params"])
 
         params["textDocument"]["uri"]        = data["uri"]
         params["textDocument"]["languageId"] = data["language_id"]
@@ -140,18 +144,18 @@ class LSPClientEvents:
         params["position"]["line"]           = data["line"]
         params["position"]["character"]      = data["column"]
 
-        self.send_notification( method, params )
+        self.send_request( method, params )
 
     def _lsp_completion(self, data: dict):
-        method = "$/cancelRequest",
-        params = cancel_notification["params"]
+        method = "$/cancelRequest"
+        params = deepcopy(cancel_notification["params"])
 
         params["id"] = self._message_id
 
-        self.send_request( method, params )
+        self.send_notification( method, params )
 
         method = "textDocument/completion"
-        params = completion_request["params"]
+        params = deepcopy(completion_request["params"])
 
         params["textDocument"]["uri"]        = data["uri"]
         params["position"]["line"]           = data["line"]

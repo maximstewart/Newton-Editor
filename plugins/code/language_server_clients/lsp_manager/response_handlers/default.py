@@ -45,7 +45,7 @@ class DefaultHandler(BaseHandler):
 
             text = (
                 item.get("insertText")
-                or item.get("textEdit", {}).get("newText")
+                or (item.get("textEdit") or {}).get("newText")
                 or item.get("textEditText", "")
                 or label
             )

@@ -1,5 +1,6 @@
 # Python imports
 from os import path
+from pathlib import Path
 import json
 
 # Lib imports
@@ -22,6 +23,12 @@ def get_lsp_host_port() -> int:
 
 def get_lsp_connect_timout() -> float:
     return LSP_CONNECT_TIMOUT
+
+def get_file_uri(file_path: str) -> str:
+    if not file_path or file_path.startswith("file://"):
+        return file_path
+
+    return Path(file_path).expanduser().resolve().as_uri()
 
 def get_lsp_init_config() -> dict:
     try:

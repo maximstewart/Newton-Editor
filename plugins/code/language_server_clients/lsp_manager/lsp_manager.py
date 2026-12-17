@@ -16,8 +16,7 @@ from .dto.code.lsp.lsp_message_structs import \
 
 from .ui_manager import UIManager
 
-from .provider import Provider
-from .provider_response_cache import ProviderResponseCache
+from .provider import Provider, ProviderResponseCache
 from .client_manager import ClientManager
 from .response_handlers.response_registry import ResponseRegistry
 
