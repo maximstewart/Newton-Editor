@@ -37,6 +37,8 @@ class Plugin(PluginCode):
             )
 
     def load(self):
+        search_replace.emit_to = self.emit_to
+
         footer = self.request_ui_element("footer-container")
         footer.add( search_replace )
 

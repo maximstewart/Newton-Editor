@@ -8,7 +8,7 @@ gi.require_version('GtkSource', '4')
 from gi.repository import GtkSource
 
 # Application imports
-from core.widgets.code.edit_coordinator import EditOperation
+from libs.event_factory import Event_Factory
 
 from .helpers import clear_temp_cut_buffer_delayed, set_temp_cut_buffer_delayed
 
@@ -55,12 +55,14 @@ class Handler:
 
         view._cut_buffer += text
 
-        coordinator = buffer.edit_coordinator
-        plan        = coordinator.create_plan()
-        plan.operations.append(
-            EditOperation.delete(start_offset, end_offset)
+        event = Event_Factory.create_event(
+            "edit_ranges",
+            view          = view,
+            buffer        = buffer,
+            ranges        = [ (start_offset, end_offset, "") ],
+            cursor_offset = start_offset,
+            reason        = "temp_cut"
         )
-        plan.cursor_offset = start_offset
-        coordinator.commit(plan)
+        view.command.emit_to("editing", event)
 
         set_temp_cut_buffer_delayed(view)

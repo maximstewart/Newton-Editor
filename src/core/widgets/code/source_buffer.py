@@ -23,6 +23,7 @@ class SourceBuffer(GtkSource.Buffer):
             "delete_range",
         )
         self.revision: int                 = 0
+        self.edit_revision: int            = 0
         self.edit_coordinator              = None
         self.marker_manager                = None
         self.is_in_history_action: bool    = False
@@ -38,6 +39,10 @@ class SourceBuffer(GtkSource.Buffer):
 
     def _on_changed_revision(self, buffer):
         self.revision += 1
+
+    def bump_edit_revision(self) -> int:
+        self.edit_revision += 1
+        return self.edit_revision
 
     def set_signals(
         self,

@@ -30,6 +30,13 @@ from .delete_range_event import DeleteRangeEvent
 from .modified_changed_event import ModifiedChangedEvent
 from .text_changed_event import TextChangedEvent
 from .text_inserted_event import TextInsertedEvent
+from .edit_committed_event import EditCommittedEvent
+from .text_input_event import TextInputEvent
+from .delete_input_event import DeleteInputEvent
+from .newline_input_event import NewlineInputEvent
+from .completion_accepted_event import CompletionAcceptedEvent
+from .autopair_event import AutopairEvent
+from .edit_ranges_event import EditRangesEvent
 from .focused_view_event import FocusedViewEvent
 from .set_active_file_event import SetActiveFileEvent
 

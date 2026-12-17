@@ -17,7 +17,7 @@ class Plugin(PluginCode):
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
         if isinstance(event, Code_Event_Types.PopulateSourceViewPopupEvent):
-            extend_source_view_menu(event.buffer, event.menu)
+            extend_source_view_menu(event.buffer, event.menu, self.emit_to)
 
     def load(self):
         ...

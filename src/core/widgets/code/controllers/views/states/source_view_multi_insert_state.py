@@ -9,11 +9,7 @@ from gi.repository import Gtk
 from libs.event_factory import Event_Factory
 from libs.dto.states import CursorAction
 
-from ....edit_intent import (
-    commit_delete_input, commit_newline_input, commit_text_input,
-    get_printable_char
-)
-
+from .input_utils import get_printable_char
 from .source_view_base_state import SourceViewsBaseState
 
 
@@ -79,17 +75,21 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         marker_manager = source_view.get_buffer().marker_manager
 
         if char.upper() in ["BACKSPACE", "DELETE"]:
-            commit_delete_input(
-                source_view.get_buffer(),
-                char.upper(),
-                marker_manager
+            self._emit_edit_intent(
+                source_view,
+                "delete_input",
+                direction       = char.upper(),
+                mirror_markers  = bool(marker_manager),
+                reason          = "multi_input"
             )
             return True
 
         if char.upper() in ("RETURN", "KP_ENTER", "ENTER"):
-            commit_newline_input(
-                source_view.get_buffer(),
-                marker_manager
+            self._emit_edit_intent(
+                source_view,
+                "newline_input",
+                mirror_markers = bool(marker_manager),
+                reason         = "multi_input"
             )
             return True
 
@@ -104,8 +104,14 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         text = get_printable_char(eve, key_mapper)
         if not text: return False
 
-        buffer = source_view.get_buffer()
-        commit_text_input(buffer, text, buffer.marker_manager)
+        marker_manager = source_view.get_buffer().marker_manager
+        self._emit_edit_intent(
+            source_view,
+            "text_input",
+            text           = text,
+            mirror_markers = bool(marker_manager),
+            reason         = "multi_input"
+        )
         return True
 
     def button_press_event(self, source_view, event):

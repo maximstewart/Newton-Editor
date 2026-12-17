@@ -3,7 +3,7 @@
 # Lib imports
 
 # Application imports
-from core.widgets.code.edit_intent import commit_autopair
+from libs.event_factory import Event_Factory
 
 
 
@@ -11,16 +11,19 @@ class Autopairs:
     def __init__(self):
         ...
 
-    def handle_word_wrap(
-        self, buffer, char_str: str, marker_manager = None
-    ):
+    def handle_word_wrap(self, buffer, char_str: str, emit_to):
         wrap_block = self.get_wrap_block(char_str)
         if not wrap_block: return
 
         left_block, right_block = wrap_block
-        commit_autopair(
-            buffer, left_block, right_block, marker_manager
+        event = Event_Factory.create_event(
+            "autopair",
+            buffer      = buffer,
+            left_block  = left_block,
+            right_block = right_block,
+            reason      = "autopair"
         )
+        emit_to("editing", event)
 
         return True
 

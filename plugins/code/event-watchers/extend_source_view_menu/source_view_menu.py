@@ -9,11 +9,11 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
 
 # Application imports
-from core.widgets.code.edit_coordinator import EditOperation
+from libs.event_factory import Event_Factory
 
 
 
-def on_case_handle(menuitem, buffer, action):
+def on_case_handle(menuitem, buffer, action, emit_to):
     start_itr, \
     end_itr  = buffer.get_selection_bounds()
     start_offset = start_itr.get_offset()
@@ -32,16 +32,17 @@ def on_case_handle(menuitem, buffer, action):
     elif action == "on_title_strip":
         text = data.title().replace("-", "").replace("_", "").replace(" ", "")
 
-    coordinator = buffer.edit_coordinator
-    plan        = coordinator.create_plan()
-    plan.operations.append(
-        EditOperation.replace(start_offset, end_offset, text)
+    event = Event_Factory.create_event(
+        "edit_ranges",
+        buffer = buffer,
+        ranges = [ (start_offset, end_offset, text) ],
+        reason = "change_case"
     )
-    coordinator.commit(plan)
+    emit_to("editing", event)
 
 
 
-def extend_source_view_menu(buffer, menu):
+def extend_source_view_menu(buffer, menu, emit_to):
     if not buffer.get_selection_bounds(): return
 
     for child in menu.get_children():
@@ -57,11 +58,21 @@ def extend_source_view_menu(buffer, menu):
     title_case_item  = Gtk.MenuItem(label = "Title Case")
     title_strip_case_item = Gtk.MenuItem(label = "Title Strip Case")
 
-    au_case_item.connect("activate",  on_case_handle, buffer, "on_all_upper")
-    al_case_item.connect("activate",  on_case_handle, buffer, "on_all_lower")
-    inver_case_item.connect("activate", on_case_handle, buffer, "on_invert")
-    title_case_item.connect("activate", on_case_handle, buffer, "on_title")
-    title_strip_case_item.connect("activate", on_case_handle, buffer, "on_title_strip")
+    au_case_item.connect(
+        "activate", on_case_handle, buffer, "on_all_upper", emit_to
+    )
+    al_case_item.connect(
+        "activate", on_case_handle, buffer, "on_all_lower", emit_to
+    )
+    inver_case_item.connect(
+        "activate", on_case_handle, buffer, "on_invert", emit_to
+    )
+    title_case_item.connect(
+        "activate", on_case_handle, buffer, "on_title", emit_to
+    )
+    title_strip_case_item.connect(
+        "activate", on_case_handle, buffer, "on_title_strip", emit_to
+    )
 
     case_menu.append(au_case_item)
     case_menu.append(al_case_item)

@@ -83,13 +83,16 @@ class MarkSupportMixin:
     def remove_mark_set(self, target_iter, buffer) -> bool:
         marks = target_iter.get_marks()
 
-        for mark_hash in self.buffer_markers:
-            start_mark, end_mark, is_selection = self.buffer_markers[mark_hash].values()
+        for mark_hash, mark_set in list(self.buffer_markers.items()):
+            start_mark = mark_set["start_mark"]
+            end_mark   = mark_set["end_mark"]
             if not start_mark in marks: continue
 
-            start_mark.set_visible(False)
-            buffer.delete_mark(start_mark)
-            buffer.delete_mark(end_mark)
+            if not start_mark.get_deleted():
+                start_mark.set_visible(False)
+                buffer.delete_mark(start_mark)
+            if not end_mark.get_deleted():
+                buffer.delete_mark(end_mark)
             del self.buffer_markers[mark_hash]
 
             return True

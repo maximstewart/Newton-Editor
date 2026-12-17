@@ -8,12 +8,13 @@ from gi.repository import GLib
 from plugins import plugins_controller
 
 from libs.controllers.controller_manager import ControllerManager
+from libs.event_factory import Event_Factory
 
+from .controllers.editing_controller import EditingController
 from .controllers.files_controller import FilesController
 from .controllers.commands_controller import CommandsController
 from .controllers.completion_controller import CompletionController
 from .controllers.views.source_views_controller import SourceViewsController
-from .edit_coordinator import EditOperation
 
 
 
@@ -34,11 +35,15 @@ class CodeBase:
         event_system.subscribe("update-current-buffer-pipe", self._update_current_buffer_pipe)
 
     def _load_controllers(self):
-        files_controller        = FilesController()
+        editing_controller      = EditingController()
+        files_controller        = FilesController(
+            editing_controller = editing_controller
+        )
         commands_controller     = CommandsController()
         completion_controller   = CompletionController()
         source_views_controller = SourceViewsController()
 
+        self.controller_manager.register_controller("editing", editing_controller)
         self.controller_manager.register_controller("files", files_controller)
         self.controller_manager.register_controller("commands", commands_controller)
         self.controller_manager.register_controller("completion", completion_controller)
@@ -83,13 +88,15 @@ class CodeBase:
             data        = base64.b64decode(data).decode()
             active_view = self.controller_manager["source_views"].signal_mapper.active_view
             buffer      = active_view.get_buffer()
-            coordinator = buffer.edit_coordinator
 
-            plan = coordinator.create_plan()
-            plan.operations.append(
-                EditOperation.replace(0, plan.length, data)
+            event = Event_Factory.create_event(
+                "edit_ranges",
+                view          = active_view,
+                buffer        = buffer,
+                ranges        = [ (0, buffer.get_char_count(), data) ],
+                cursor_offset = len(data),
+                reason        = "pipe"
             )
-            plan.cursor_offset = len(data)
-            coordinator.commit(plan)
+            self.controller_manager.message_to("editing", event)
 
         GLib.idle_add(do_update_current_buffer_pipe, data)

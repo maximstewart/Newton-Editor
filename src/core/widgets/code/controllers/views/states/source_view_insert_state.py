@@ -3,15 +3,7 @@
 # Lib imports
 
 # Application imports
-from libs.event_factory import Event_Factory, Code_Event_Types
-
-from libs.dto.states import SourceViewStates
-
-from ....edit_intent import (
-    commit_delete_input, commit_newline_input, commit_text_input,
-    get_printable_char
-)
-
+from .input_utils import get_printable_char
 from .source_view_base_state import SourceViewsBaseState
 
 
@@ -25,11 +17,22 @@ class SourceViewsInsertState(SourceViewsBaseState):
         key = key_mapper.get_raw_keyname(eve).upper()
 
         if key in ("BACKSPACE", "DELETE"):
-            commit_delete_input(source_view.get_buffer(), key)
+            self._emit_edit_intent(
+                source_view,
+                "delete_input",
+                direction       = key,
+                mirror_markers  = False,
+                reason          = "user_input"
+            )
             return True
 
         if key in ("RETURN", "KP_ENTER", "ENTER"):
-            commit_newline_input(source_view.get_buffer())
+            self._emit_edit_intent(
+                source_view,
+                "newline_input",
+                mirror_markers = False,
+                reason         = "user_input"
+            )
             return True
 
         return False
@@ -39,5 +42,11 @@ class SourceViewsInsertState(SourceViewsBaseState):
         text = get_printable_char(eve, key_mapper)
         if not text: return False
 
-        commit_text_input(source_view.get_buffer(), text)
+        self._emit_edit_intent(
+            source_view,
+            "text_input",
+            text           = text,
+            mirror_markers = False,
+            reason         = "user_input"
+        )
         return True

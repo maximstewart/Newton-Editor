@@ -11,7 +11,7 @@ from gi.repository import Gtk
 from gi.repository import GtkSource
 
 # Application imports
-from core.widgets.code.edit_intent import commit_completion_text
+from core.widgets.code.completion_providers.completion_activation import activate_proposal
 
 from .provider_response_cache import ProviderResponseCache
 
@@ -57,13 +57,7 @@ class Provider(GtkSource.CompletionWords):
         return 0
 
     def do_activate_proposal(self, proposal, iter_):
-        buffer = iter_.get_buffer()
-        text   = proposal.get_text()
-        if not text: return False
-
-        marker_manager = getattr(buffer, "marker_manager", None)
-        commit_completion_text(buffer, text, marker_manager)
-        return True
+        return activate_proposal(self, proposal, iter_)
 
     def do_get_activation(self):
         """ The context for when a provider will show results """

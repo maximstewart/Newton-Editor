@@ -15,14 +15,14 @@ from gi.repository import Gio
 # Application imports
 from libs.event_factory import Event_Factory, Code_Event_Types
 
+from core.editing.coordinator import TextEditCoordinator
+
 from .source_buffer import SourceBuffer
-from .edit_coordinator import TextEditCoordinator
-from .edit_intent import commit_native_insert_mirror
 
 
 
 class SourceFile(GtkSource.File):
-    def __init__(self):
+    def __init__(self, editing_controller = None):
         super(SourceFile, self).__init__()
 
         self.encoding: str        = "UTF-8"
@@ -34,11 +34,13 @@ class SourceFile(GtkSource.File):
         self.edit_coordinator: TextEditCoordinator \
             = TextEditCoordinator(self.buffer, self)
         self.buffer.edit_coordinator = self.edit_coordinator
+        self.editing_controller      = editing_controller
 
         self._native_insert_active    = False
         self._native_modified_changed = False
         self._native_flush_scheduled  = False
         self._pending_native_inserts: list[dict] = []
+        self._closed                  = False
 
         self._set_signals()
 
@@ -89,7 +91,6 @@ class SourceFile(GtkSource.File):
         start_itr.backward_chars( len(text) )
 
         self._pending_native_inserts.append({
-            "revision":       buffer.revision,
             "offset":         start_itr.get_offset(),
             "line":           start_itr.get_line(),
             "column":         start_itr.get_line_offset(),
@@ -108,49 +109,23 @@ class SourceFile(GtkSource.File):
         pending = self._pending_native_inserts
         self._pending_native_inserts = []
 
+        modified_changed = self._native_modified_changed
+        self._native_insert_active    = False
+        self._native_modified_changed = False
+
+        if self._closed or not hasattr(self, "buffer"):
+            return False
+
+        controller = self.editing_controller
+        if controller is None:
+            from core.widgets.code.controllers.editing_controller import \
+                EditingController
+            controller = EditingController()
+
         try:
-            emitted_insert = False
-            for record in pending:
-                text = record["text"]
-                if not text: continue
-
-                emitted_insert = True
-                event = Event_Factory.create_event(
-                    "text_inserted",
-                    file             = self,
-                    buffer           = self.buffer,
-                    revision         = record["revision"],
-                    offset           = record["offset"],
-                    line             = record["line"],
-                    column           = record["column"],
-                    text             = text,
-                    length           = len(text)
-                )
-                self.emit(event)
-
-                if record.get("mirror", True):
-                    marker_manager = record.get("marker_manager")
-                    if marker_manager:
-                        commit_native_insert_mirror(
-                            self.buffer, text, marker_manager
-                        )
-
-            if emitted_insert:
-                if self._native_modified_changed:
-                    self._native_modified_changed = False
-                    event = Event_Factory.create_event(
-                        "modified_changed",
-                        file   = self,
-                        buffer = self.buffer
-                    )
-                    self.emit(event)
-
-                event = Event_Factory.create_event(
-                    "text_changed",
-                    file   = self,
-                    buffer = self.buffer
-                )
-                self.emit(event)
+            controller.publish_native_inserts(
+                self, self.buffer, pending, modified_changed
+            )
         finally:
             self._native_insert_active    = False
             self._native_modified_changed = False
@@ -188,21 +163,23 @@ class SourceFile(GtkSource.File):
         start_itr = start.copy()
         end_itr   = end.copy()
 
-        event = Event_Factory.create_event(
-            "delete_range",
-            file         = self,
-            buffer       = buffer,
-            revision     = buffer.revision,
+        controller = self.editing_controller
+        if controller is None:
+            from core.widgets.code.controllers.editing_controller import \
+                EditingController
+            controller = EditingController()
+
+        controller.publish_native_delete(
+            self,
+            buffer,
             start_offset = start_itr.get_offset(),
             end_offset   = end_itr.get_offset(),
             start_line   = start_itr.get_line(),
             start_column = start_itr.get_line_offset(),
             end_line     = end_itr.get_line(),
             end_column   = end_itr.get_line_offset(),
-            text         = buffer.get_text(start_itr, end_itr, True)
+            deleted_text = buffer.get_text(start_itr, end_itr, True)
         )
-
-        self.emit(event)
 
     def _write_file(self, gfile: Gio.File):
         if not gfile: return
@@ -225,30 +202,31 @@ class SourceFile(GtkSource.File):
 
         self.buffer.suspend_edit_signals()
 
-        def move_insert_to_start():
-            start_itr = self.buffer.get_start_iter()
-            self.buffer.place_cursor(start_itr)
-        undo_manager.begin_not_undoable_action()
+        try:
+            def move_insert_to_start():
+                start_itr = self.buffer.get_start_iter()
+                self.buffer.place_cursor(start_itr)
+            undo_manager.begin_not_undoable_action()
 
-        with self.buffer.freeze_notify(): 
-            start_itr, end_itr = self.buffer.get_bounds()
+            with self.buffer.freeze_notify():
+                start_itr, end_itr = self.buffer.get_bounds()
 
-            self.buffer.delete(start_itr, end_itr)
-            self.buffer.insert(start_itr, text, -1)
-            self.is_externally_modified()
-            GLib.idle_add(move_insert_to_start)
+                self.buffer.delete(start_itr, end_itr)
+                self.buffer.insert(start_itr, text, -1)
+                self.is_externally_modified()
+                GLib.idle_add(move_insert_to_start)
 
-        undo_manager.end_not_undoable_action()
-        self.buffer.set_modified(False)
+            undo_manager.end_not_undoable_action()
+            self.buffer.set_modified(False)
 
-        if is_new:
-            eve = Event_Factory.create_event(
-                "loaded_new_file",
-                file = self
-            )
-            self.emit(eve)
-
-        self.buffer.resume_edit_signals()
+            if is_new:
+                eve = Event_Factory.create_event(
+                    "loaded_new_file",
+                    file = self
+                )
+                self.emit(eve)
+        finally:
+            self.buffer.resume_edit_signals()
 
     def is_externally_modified(self) -> bool:
         if self.fname == "buffer": return
@@ -323,6 +301,11 @@ class SourceFile(GtkSource.File):
         return file
 
     def close(self):
+        self._closed = True
+        self._pending_native_inserts = []
+        self._native_insert_active    = False
+        self._native_modified_changed = False
+
         marker_manager = getattr(self.buffer, "marker_manager", None)
         if marker_manager:
             marker_manager.clear_for_buffer(self.buffer)

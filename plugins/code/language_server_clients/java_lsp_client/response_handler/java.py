@@ -9,8 +9,6 @@ from gi.repository import GtkSource
 # Application imports
 from libs.event_factory import Event_Factory, Code_Event_Types
 
-from core.widgets.code.edit_coordinator import EditOperation
-
 from lsp_manager.response_handlers.default import DefaultHandler
 
 
@@ -51,9 +49,12 @@ class JavaHandler(DefaultHandler):
 
         buffer.set_language(language)
 
-        coordinator = buffer.edit_coordinator
-        plan        = coordinator.create_plan()
-        plan.operations.append(
-            EditOperation.insert(itr.get_offset(), text)
+        insert_offset = itr.get_offset()
+        event = Event_Factory.create_event(
+            "edit_ranges",
+            buffer        = buffer,
+            ranges        = [ (insert_offset, insert_offset, text) ],
+            cursor_offset = insert_offset + len(text),
+            reason        = "lsp_class_file"
         )
-        coordinator.commit(plan)
+        self.emit_to("editing", event)

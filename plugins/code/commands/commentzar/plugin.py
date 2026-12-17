@@ -58,4 +58,6 @@ class Handler:
         **kwargs
     ):
         logger.debug("Command: Toggle Comment")
-        commenter.keyboard_tggl_comment( view.get_buffer() )
+        commenter.keyboard_tggl_comment(
+            view.get_buffer(), view.command.emit_to
+        )

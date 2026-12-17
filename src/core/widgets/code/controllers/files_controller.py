@@ -13,8 +13,10 @@ from ..source_buffer import SourceBuffer
 
 
 class FilesController(ControllerBase, list):
-    def __init__(self):
+    def __init__(self, editing_controller = None):
         super(FilesController, self).__init__()
+
+        self.editing_controller = editing_controller
 
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
@@ -45,7 +47,9 @@ class FilesController(ControllerBase, list):
     def new_file(self, event: Code_Event_Types.AddNewFileEvent):
         from .views.marker_manager import MarkerManager
 
-        file           = SourceFile()
+        file           = SourceFile(
+            editing_controller = self.editing_controller
+        )
         file.buffer.marker_manager = MarkerManager()
         file.emit      = self.emit
         file.emit_to   = self.emit_to

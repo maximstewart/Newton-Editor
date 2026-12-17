@@ -1,4 +1,5 @@
 # Python imports
+from dataclasses import dataclass
 
 # Lib imports
 import gi
@@ -12,6 +13,17 @@ from ...mixins.mark_support_mixin import MarkSupportMixin
 
 
 
+@dataclass(frozen = True)
+class MarkerRange:
+    key: str
+    start_mark: object
+    end_mark: object
+    is_selection: bool
+    start: int
+    end: int
+
+
+
 class MarkerManager(MarkSupportMixin):
 
     def __init__(self):
@@ -22,6 +34,47 @@ class MarkerManager(MarkSupportMixin):
         self.selection_tag: Gtk.TextTag = Gtk.TextTag.new("selection")
         self.selection_tag.props.background = "rgba(111, 168, 220, 0.64)"
         self.selection_tag.props.foreground = "#ffffff"
+
+
+    def get_marker_ranges(self, buffer) -> list[MarkerRange]:
+        ranges = []
+
+        for key, marker in list(self.buffer_markers.items()):
+            start_mark = marker.get("start_mark")
+            end_mark   = marker.get("end_mark")
+
+            if not start_mark or start_mark.get_deleted(): continue
+            if not end_mark or end_mark.get_deleted(): continue
+
+            start = buffer.get_iter_at_mark(start_mark).get_offset()
+            end   = buffer.get_iter_at_mark(end_mark).get_offset()
+            if start > end:
+                start, end = end, start
+
+            ranges.append(
+                MarkerRange(
+                    key          = key,
+                    start_mark   = start_mark,
+                    end_mark     = end_mark,
+                    is_selection = bool(marker.get("is_selection")),
+                    start        = start,
+                    end          = end
+                )
+            )
+
+        return ranges
+
+    def set_selection(self, key: str, is_selection: bool):
+        marker = self.buffer_markers.get(key)
+        if marker is not None:
+            marker["is_selection"] = is_selection
+
+    def collapse_selections(self, keys = None):
+        if keys is None:
+            keys = self.buffer_markers.keys()
+
+        for key in list(keys):
+            self.set_selection(key, False)
 
 
     def move_by_char(self, buffer, is_forward: bool, is_selection: bool):

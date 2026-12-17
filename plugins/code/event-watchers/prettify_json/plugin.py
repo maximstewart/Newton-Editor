@@ -27,7 +27,7 @@ class Plugin(PluginCode):
             if not language: return
 
             if "json" == language.get_id():
-                add_prettify_json(event.buffer, event.menu)
+                add_prettify_json(event.buffer, event.menu, self.emit_to)
 
     def load(self):
         ...

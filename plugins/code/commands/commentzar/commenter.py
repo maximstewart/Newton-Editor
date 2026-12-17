@@ -3,7 +3,8 @@
 # Lib imports
 
 # Application imports
-from core.widgets.code.edit_coordinator import EditOperation, offset_for_line_col
+from libs.event_factory import Event_Factory
+from libs.text_utils import offset_for_line_col
 
 from .mixins.code_comment_tags_mixin import CodeCommentTagsMixin
 
@@ -14,7 +15,7 @@ class Commenter(CodeCommentTagsMixin):
         ...
 
 
-    def keyboard_tggl_comment(self, buffer):
+    def keyboard_tggl_comment(self, buffer, emit_to):
         language = buffer.get_language()
         if not language: return
 
@@ -26,10 +27,12 @@ class Commenter(CodeCommentTagsMixin):
         bounds     = buffer.get_selection_bounds()
 
         (self._bounds_comment if bounds else self._line_comment)(
-            buffer, start_tag, end_tag, bounds
+            buffer, start_tag, end_tag, bounds, emit_to
         )
 
-    def _line_comment(self, buffer, start_tag: str, end_tag: str, bounds):
+    def _line_comment(
+        self, buffer, start_tag: str, end_tag: str, bounds, emit_to
+    ):
         start = buffer.get_iter_at_mark(buffer.get_insert()).copy()
         end   = start.copy()
         line, col = start.get_line() + 1, start.get_line_offset()
@@ -57,15 +60,18 @@ class Commenter(CodeCommentTagsMixin):
         final_text   = \
             full_text[:start_offset] + new_text + full_text[end_offset:]
 
-        coordinator = buffer.edit_coordinator
-        plan        = coordinator.create_plan()
-        plan.operations.append(
-            EditOperation.replace(start_offset, end_offset, new_text)
+        event = Event_Factory.create_event(
+            "edit_ranges",
+            buffer        = buffer,
+            ranges        = [ (start_offset, end_offset, new_text) ],
+            cursor_offset = offset_for_line_col(final_text, line, col),
+            reason        = "comment"
         )
-        plan.cursor_offset = offset_for_line_col(final_text, line, col)
-        coordinator.commit(plan)
+        emit_to("editing", event)
 
-    def _bounds_comment(self, buffer, start_tag: str, end_tag: str, bounds):
+    def _bounds_comment(
+        self, buffer, start_tag: str, end_tag: str, bounds, emit_to
+    ):
         def indent_len(s): return len(s) - len(s.lstrip())
 
         def insert(line, idx):
@@ -115,13 +121,14 @@ class Commenter(CodeCommentTagsMixin):
         final_text   = \
             full_text[:start_offset] + new_text + full_text[end_offset:]
 
-        coordinator = buffer.edit_coordinator
-        plan        = coordinator.create_plan()
-        plan.operations.append(
-            EditOperation.replace(start_offset, end_offset, new_text)
+        event = Event_Factory.create_event(
+            "edit_ranges",
+            buffer    = buffer,
+            ranges    = [ (start_offset, end_offset, new_text) ],
+            selection = (
+                offset_for_line_col(final_text, sline, scol),
+                offset_for_line_col(final_text, eline, ecol)
+            ),
+            reason    = "comment"
         )
-        plan.selection = (
-            offset_for_line_col(final_text, sline, scol),
-            offset_for_line_col(final_text, eline, ecol)
-        )
-        coordinator.commit(plan)
+        emit_to("editing", event)

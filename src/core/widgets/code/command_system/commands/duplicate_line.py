@@ -8,7 +8,8 @@ gi.require_version('GtkSource', '4')
 from gi.repository import GtkSource
 
 # Application imports
-from ...edit_coordinator import EditOperation, offset_for_line_col
+from libs.event_factory import Event_Factory
+from libs.text_utils import offset_for_line_col
 
 
 
@@ -48,23 +49,32 @@ def execute(view: GtkSource.View, *args, **kwargs):
         insert_itr.forward_char()
 
     insert_offset = insert_itr.get_offset()
-    coordinator   = buffer.edit_coordinator
 
     full_text  = buffer.get_text(
         buffer.get_start_iter(), buffer.get_end_iter(), True
     )
     final_text = full_text[:insert_offset] + text + full_text[insert_offset:]
 
-    plan       = coordinator.create_plan()
-    plan.operations.append( EditOperation.insert(insert_offset, text) )
+    cursor_offset = None
+    selection     = None
 
     if has_selection:
-        new_start = offset_for_line_col(final_text, end_line + 1, scol)
-        new_end   = offset_for_line_col(
-            final_text, end_line + 1 + (end_line - start_line), ecol
+        selection = (
+            offset_for_line_col(final_text, end_line + 1, scol),
+            offset_for_line_col(
+                final_text, end_line + 1 + (end_line - start_line), ecol
+            )
         )
-        plan.selection = (new_start, new_end)
     else:
-        plan.cursor_offset = offset_for_line_col(final_text, end_line + 1, col)
+        cursor_offset = offset_for_line_col(final_text, end_line + 1, col)
 
-    coordinator.commit(plan)
+    event = Event_Factory.create_event(
+        "edit_ranges",
+        view          = view,
+        buffer        = buffer,
+        ranges        = [ (insert_offset, insert_offset, text) ],
+        cursor_offset = cursor_offset,
+        selection     = selection,
+        reason        = "duplicate_line"
+    )
+    view.command.emit_to("editing", event)

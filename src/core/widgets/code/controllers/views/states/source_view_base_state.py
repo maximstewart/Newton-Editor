@@ -73,6 +73,18 @@ class SourceViewsBaseState:
     def _handle_text_input_intent(self, source_view, eve, key_mapper):
         return False
 
+    def _emit_edit_intent(self, source_view, event_type: str, **kwargs):
+        buffer = source_view.get_buffer()
+        event  = Event_Factory.create_event(
+            event_type,
+            view   = source_view,
+            buffer = buffer,
+            **kwargs
+        )
+        source_view.command.emit_to("editing", event)
+
+        return event.response
+
     def key_release_event(self, source_view, eve, key_mapper):
         command        = key_mapper._key_release_event(eve)
         is_past        = key_mapper._key_press_event(eve)

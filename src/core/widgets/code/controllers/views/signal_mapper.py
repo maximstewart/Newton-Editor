@@ -11,8 +11,9 @@ from gi.repository import Gtk
 from gi.repository import GLib
 
 # Application imports
+from libs.event_factory import Event_Factory
+
 from ...source_view import SourceView
-from ...edit_intent import commit_delete_input, commit_text_input
 
 
 
@@ -96,16 +97,27 @@ class SourceViewSignalMapper:
     def _paste_clipboard(self, source_view: SourceView):
         source_view.stop_emission_by_name("paste-clipboard")
 
+        if not self._is_editable_state(source_view): return
+
         clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         text      = clipboard.wait_for_text()
         if not text: return
 
-        buffer         = source_view.get_buffer()
-        marker_manager = buffer.marker_manager
-        commit_text_input(buffer, text, marker_manager)
+        buffer = source_view.get_buffer()
+        event  = Event_Factory.create_event(
+            "text_input",
+            view           = source_view,
+            buffer         = buffer,
+            text           = text,
+            mirror_markers = True,
+            reason         = "paste"
+        )
+        source_view.command.emit_to("editing", event)
 
     def _cut_clipboard(self, source_view: SourceView):
         source_view.stop_emission_by_name("cut-clipboard")
+
+        if not self._is_editable_state(source_view): return
 
         buffer = source_view.get_buffer()
         if not buffer.get_has_selection(): return
@@ -114,7 +126,19 @@ class SourceViewSignalMapper:
         text = buffer.get_text(start_itr, end_itr, True)
         Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
 
-        marker_manager = buffer.marker_manager
-        commit_delete_input(
-            buffer, "DELETE", marker_manager, selection_only = True
+        event = Event_Factory.create_event(
+            "delete_input",
+            view           = source_view,
+            buffer         = buffer,
+            direction      = "DELETE",
+            selection_only = True,
+            mirror_markers = True,
+            reason         = "cut"
         )
+        source_view.command.emit_to("editing", event)
+
+    def _is_editable_state(self, source_view: SourceView) -> bool:
+        try:
+            return self.state_manager.is_editable_state(source_view)
+        except AttributeError:
+            return True

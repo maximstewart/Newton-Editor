@@ -60,6 +60,13 @@ class SourceViewStateManager:
             source_view, menu, emit
         )
 
+    def is_editable_state(self, source_view) -> bool:
+        return source_view.state in (
+            SourceViewStates.INSERT,
+            SourceViewStates.MULTIINSERT,
+            SourceViewStates.INDEPENDENT
+        )
+
     def _handle_multi_insert_toggle(self, source_view, eve):
         is_control = self.key_mapper.is_control(eve)
         if is_control and not source_view.state == SourceViewStates.MULTIINSERT:

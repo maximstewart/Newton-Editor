@@ -64,6 +64,7 @@ class CompletionController(ControllerBase):
         language_ids: list = []
     ):
         self._providers[provider_name] = provider
+        provider.edit_emit_to = self.emit_to
 
         for completer in self._completers:
             completer.add_provider(provider)

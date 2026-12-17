@@ -3,7 +3,7 @@
 # Lib imports
 
 # Application imports
-from core.widgets.code.edit_coordinator import EditOperation
+from libs.event_factory import Event_Factory
 
 
 
@@ -20,26 +20,41 @@ class ReplaceMixin:
         start_itr, end_itr = self.matches[current_index]
         self.active_view.scroll_to_iter(end_itr, 0.2, False, 0, 0)
 
-        coordinator = buffer.edit_coordinator
-        plan        = coordinator.create_plan()
-        plan.operations.append(
-            EditOperation.replace(
-                start_itr.get_offset(), end_itr.get_offset(), to_text
-            )
+        event = Event_Factory.create_event(
+            "edit_ranges",
+            buffer = buffer,
+            ranges = [ (
+                start_itr.get_offset(),
+                end_itr.get_offset(),
+                to_text
+            ) ],
+            reason = "search_replace"
         )
-        coordinator.commit(plan)
+        self._emit_edit(event)
 
     def _replace_all_words(self, to_text: str, buffer: any):
-        coordinator = buffer.edit_coordinator
-        plan        = coordinator.create_plan()
-
-        for start_itr, end_itr in self.matches:
-            plan.operations.append(
-                EditOperation.replace(
-                    start_itr.get_offset(), end_itr.get_offset(), to_text
-                )
+        ranges = [
+            (
+                start_itr.get_offset(),
+                end_itr.get_offset(),
+                to_text
             )
+            for start_itr, end_itr in self.matches
+        ]
 
-        coordinator.commit(plan)
+        event = Event_Factory.create_event(
+            "edit_ranges",
+            buffer = buffer,
+            ranges = ranges,
+            reason = "search_replace_all"
+        )
+        self._emit_edit(event)
 
         self.find_entry.grab_focus()
+
+    def _emit_edit(self, event):
+        emit_to = getattr(self, "emit_to", None)
+        if emit_to is None:
+            raise RuntimeError("SearchReplace has no emit_to binding")
+
+        emit_to("editing", event)
