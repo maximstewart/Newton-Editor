@@ -93,7 +93,8 @@ class SourceFile(GtkSource.File):
             "offset":   start_itr.get_offset(),
             "line":     start_itr.get_line(),
             "column":   start_itr.get_line_offset(),
-            "text":     text
+            "text":     text,
+            "mirror":   not buffer.is_in_history_action
         })
 
         if not self._native_flush_scheduled:
@@ -107,10 +108,12 @@ class SourceFile(GtkSource.File):
         self._pending_native_inserts = []
 
         try:
+            emitted_insert = False
             for record in pending:
                 text = record["text"]
                 if not text: continue
 
+                emitted_insert = True
                 event = Event_Factory.create_event(
                     "text_inserted",
                     file             = self,
@@ -124,12 +127,14 @@ class SourceFile(GtkSource.File):
                 )
                 self.emit(event)
 
-                marker_manager = self.buffer.marker_manager
-                if marker_manager:
-                    commit_native_insert_mirror(
-                        self.buffer, text, marker_manager
-                    )
+                if record.get("mirror", True):
+                    marker_manager = self.buffer.marker_manager
+                    if marker_manager:
+                        commit_native_insert_mirror(
+                            self.buffer, text, marker_manager
+                        )
 
+            if emitted_insert:
                 if self._native_modified_changed:
                     self._native_modified_changed = False
                     event = Event_Factory.create_event(

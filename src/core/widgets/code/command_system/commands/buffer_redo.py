@@ -22,4 +22,8 @@ def execute(
     undo_manager = buffer.get_undo_manager()
 
     if undo_manager.can_redo():
-        buffer.redo()
+        buffer.is_in_history_action = True
+        try:
+            buffer.redo()
+        finally:
+            buffer.is_in_history_action = False
