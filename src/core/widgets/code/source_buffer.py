@@ -44,6 +44,10 @@ class SourceBuffer(GtkSource.Buffer):
         self.edit_revision += 1
         return self.edit_revision
 
+    # NOTE: What if we don't pass in signal mehod handlers? We handle these on the buffer as state changes or something.
+    # THEN from SourceFile bind events that this buffer call/trigger. SourceFile could set flags on this buffer
+    # that we then act upon for when to process actual edits. I.E. default 'insert-text' is return True to suppres
+    # but calls a SourceFile event to actually process then insert changes. Then sets flag to allow edit here....
     def set_signals(
         self,
         _changed,
