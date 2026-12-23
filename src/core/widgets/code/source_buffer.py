@@ -3,13 +3,15 @@
 # Lib imports
 import gi
 gi.require_version('GtkSource', '4')
+from gi.repository import GObject
 from gi.repository import GtkSource
 
 # Application imports
+from .mixins.insert_marker_manager_mixin import Gtk, InsertMark, InsertMarkerManagerMixin
 
 
 
-class SourceBuffer(GtkSource.Buffer):
+class SourceBuffer(GtkSource.Buffer, InsertMarkerManagerMixin):
     def __init__(self):
         super(SourceBuffer, self).__init__()
 
@@ -22,14 +24,30 @@ class SourceBuffer(GtkSource.Buffer):
             "modified_changed",
             "delete_range",
         )
+
+        self.insert_marks: list[InsertMark] = []
+
         self.is_processing_completion: bool = False
+        self.is_multi_insert: bool          = False
 
-        self.create_tag(
-            "search-highlight",
-            background = "yellow",
-            foreground = "black"
-        )
+        self._create_tags()
 
+
+    def __del__(self):
+        if hasattr(self, "_handler_ids"):
+            self._clear_handler_ids()
+
+    def _clear_handler_ids(self):
+        for handle_id in self._handler_ids.values():
+            self.disconnect(handle_id)
+
+        self._handler_ids.clear()
+
+    def _block_handler(self, name: str):
+        self.handler_block(self._handler_ids[name])
+
+    def _unblock_handler(self, name: str):
+        self.handler_unblock(self._handler_ids[name])
 
     def set_signals(
         self,
@@ -52,11 +70,22 @@ class SourceBuffer(GtkSource.Buffer):
             "delete_range":      self.connect("delete-range",      _delete_range)
         }
 
-    def _block_handler(self, name: str):
-        self.handler_block(self._handler_ids[name])
+    def _create_tags(self):
+        # TODO: make configurable
+        self.create_tag(
+            "selection",
+            background = "rgba(111, 168, 220, 0.64)",
+            foreground = "#ffffff"
+        )
 
-    def _unblock_handler(self, name: str):
-        self.handler_unblock(self._handler_ids[name])
+        self.create_tag(
+            "search-highlight",
+            background = "yellow",
+            foreground = "black"
+        )
+
+    def set_is_multi_insert(self, is_multi_insert: bool):
+        self.is_multi_insert = is_multi_insert
 
     def block_changed_signal(self):
         self._block_handler("changed")
@@ -95,13 +124,3 @@ class SourceBuffer(GtkSource.Buffer):
     def resume_edit_signals(self):
         for name in self._edit_signal_names:
             self._unblock_handler(name)
-
-    def clear_signals(self):
-        for handle_id in self._handler_ids.values():
-            self.disconnect(handle_id)
-
-        self._handler_ids.clear()
-
-    def __del__(self):
-        if hasattr(self, "_handler_ids"):
-            self.clear_signals()

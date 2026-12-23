@@ -30,10 +30,10 @@ class SourceFile(GtkSource.File):
         self.was_deleted: bool    = False
         self.buffer: SourceBuffer = SourceBuffer()
 
-        self._set_signals()
+        self._setup_signals()
 
 
-    def _set_signals(self):
+    def _setup_signals(self):
         self.buffer.set_signals(
             self._changed,
             self._after_changed,
