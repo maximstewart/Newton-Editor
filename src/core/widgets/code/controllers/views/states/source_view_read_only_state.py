@@ -16,23 +16,30 @@ class SourceViewsReadOnlyState(SourceViewsBaseState):
         super(SourceViewsReadOnlyState, self).__init__()
 
 
-    def focus_in_event(self, source_view, eve, emit):
+    def focus_in_event(self, source_view, event, emit: callable):
         return True
 
-    def insert_text(self, file, text):
+    def insert_text(self, file, text: str):
         return True
 
-    def move_cursor(self, source_view, step, count, extend_selection, emit):
+    def move_cursor(
+        self,
+        source_view,
+        step: "Gtk.MovementStep",
+        count: int,
+        is_selection: bool,
+        emit: callable
+    ):
         return True
 
-    def button_press_event(self, source_view, eve):
+    def button_press_event(self, source_view, event):
         return True
 
-    def button_release_event(self, source_view, eve):
+    def button_release_event(self, source_view, event):
         return True
 
-    def key_press_event(self, source_view, eve, key_mapper):
+    def key_press_event(self, source_view, event, key_mapper):
         return True
 
-    def key_release_event(self, source_view, eve, key_mapper):
+    def key_release_event(self, source_view, event, key_mapper):
         return True

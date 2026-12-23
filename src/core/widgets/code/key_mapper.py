@@ -128,7 +128,6 @@ class KeyMapper:
         if char_str in self.states[self.state].held:
             return self.states[self.state].held[char_str]
 
-
     def _key_release_event(self, eve):
         keyname  = self.get_keyname(eve)
         char_str = self.get_char(eve)

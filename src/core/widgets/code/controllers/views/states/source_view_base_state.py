@@ -17,7 +17,7 @@ class SourceViewsBaseState:
         super(SourceViewsBaseState, self).__init__()
 
 
-    def focus_in_event(self, source_view, eve, emit):
+    def focus_in_event(self, source_view, event, emit: callable):
         source_view.command.exec("set_miniview")
         source_view.command.exec("set_focus_border")
         source_view.command.exec("update_info_bar")
@@ -26,10 +26,16 @@ class SourceViewsBaseState:
         emit(event)
 
     def insert_text(self, file, text: str):
-
         return True
 
-    def move_cursor(self, source_view, step, count, extend_selection, emit):
+    def move_cursor(
+        self,
+        source_view,
+        step: "Gtk.MovementStep",
+        count: int,
+        is_selection: bool,
+        emit: callable
+    ):
         buffer = source_view.get_buffer()
         itr    = buffer.get_iter_at_mark( buffer.get_insert() )
         line   = itr.get_line()
@@ -46,17 +52,17 @@ class SourceViewsBaseState:
 
         source_view.command.exec("update_info_bar")
 
-    def button_press_event(self, source_view, eve):
+    def button_press_event(self, source_view, event):
         ...
 
-    def button_release_event(self, source_view, eve):
+    def button_release_event(self, source_view, event):
         source_view.command.exec("update_info_bar")
 
-    def key_press_event(self, source_view, eve, key_mapper):
-        command        = key_mapper._key_press_event(eve)
-        is_future      = key_mapper._key_release_event(eve)
-        char_str       = key_mapper.get_char(eve)
-        modkeys_states = key_mapper.get_modkeys_states(eve)
+    def key_press_event(self, source_view, event, key_mapper):
+        command        = key_mapper._key_press_event(event)
+        is_future      = key_mapper._key_release_event(event)
+        char_str       = key_mapper.get_char(event)
+        modkeys_states = key_mapper.get_modkeys_states(event)
 
         if is_future:   return True
         if not command: return False
@@ -67,11 +73,11 @@ class SourceViewsBaseState:
 
         return True if not response else response
 
-    def key_release_event(self, source_view, eve, key_mapper):
-        command        = key_mapper._key_release_event(eve)
-        is_past        = key_mapper._key_press_event(eve)
-        char_str       = key_mapper.get_char(eve)
-        modkeys_states = key_mapper.get_modkeys_states(eve)
+    def key_release_event(self, source_view, event, key_mapper):
+        command        = key_mapper._key_release_event(event)
+        is_past        = key_mapper._key_press_event(event)
+        char_str       = key_mapper.get_char(event)
+        modkeys_states = key_mapper.get_modkeys_states(event)
 
         if is_past: return True
         if not command: return False
@@ -82,13 +88,13 @@ class SourceViewsBaseState:
 
         return True if not response else response
 
-    def scroll_event(self, source_view, eve, key_mapper):
-        is_control = key_mapper.is_control(eve)
+    def scroll_event(self, source_view, event, key_mapper):
+        is_control = key_mapper.is_control(event)
 
         if not is_control: return
 
-        if eve.direction == Gdk.ScrollDirection.SMOOTH:
-            has_deltas, dx, dy = eve.get_scroll_deltas()
+        if event.direction == Gdk.ScrollDirection.SMOOTH:
+            has_deltas, dx, dy = event.get_scroll_deltas()
             if not has_deltas: return False
 
             if dy < 0:
@@ -98,14 +104,14 @@ class SourceViewsBaseState:
 
             return True
 
-        if eve.direction == Gdk.ScrollDirection.UP:
+        if event.direction == Gdk.ScrollDirection.UP:
             source_view.command.exec("zoom_in")
-        elif eve.direction == Gdk.ScrollDirection.DOWN:
+        elif event.direction == Gdk.ScrollDirection.DOWN:
             source_view.command.exec("zoom_out")
 
         return True
 
-    def populate_popup(self, source_view, menu, emit):
+    def populate_popup(self, source_view, menu, emit: callable):
         buffer = source_view.get_buffer()
         event  = Event_Factory.create_event(
             "populate_source_view_popup",

@@ -61,29 +61,35 @@ class SourceViewSignalMapper:
             "populate-popup":       self._populate_popup
         }
 
-    def _focus_in_event(self, source_view: SourceView, eve):
+    def _focus_in_event(self, source_view: SourceView, event):
         self.active_view = source_view
-        return self.state_manager.handle_focus_in_event(source_view, eve, self.emit)
+        return self.state_manager.handle_focus_in_event(source_view, event, self.emit)
 
-    def _move_cursor(self, source_view: SourceView, step, count, extend_selection):
+    def _move_cursor(
+        self,
+        source_view,
+        step: "Gtk.MovementStep",
+        count: int,
+        is_selection: bool
+    ):
         return self.state_manager.handle_move_cursor(
-            source_view, step, count, extend_selection, self.emit
+            source_view, step, count, is_selection, self.emit
         )
 
-    def _key_press_event(self, source_view: SourceView, eve):
-        return self.state_manager.handle_key_press_event(source_view, eve)
+    def _key_press_event(self, source_view: SourceView, event):
+        return self.state_manager.handle_key_press_event(source_view, event)
 
-    def _key_release_event(self, source_view: SourceView, eve):
-        return self.state_manager.handle_key_release_event(source_view, eve)
+    def _key_release_event(self, source_view: SourceView, event):
+        return self.state_manager.handle_key_release_event(source_view, event)
 
-    def _button_press_event(self, source_view: SourceView, eve):
-        return self.state_manager.handle_button_press_event(source_view, eve)
+    def _button_press_event(self, source_view: SourceView, event):
+        return self.state_manager.handle_button_press_event(source_view, event)
 
-    def _button_release_event(self, source_view: SourceView, eve):
-        return self.state_manager.handle_button_release_event(source_view, eve)
+    def _button_release_event(self, source_view: SourceView, event):
+        return self.state_manager.handle_button_release_event(source_view, event)
 
-    def _scroll_event(self, source_view: SourceView, eve):
-        return self.state_manager.handle_scroll_event(source_view, eve)
+    def _scroll_event(self, source_view: SourceView, event):
+        return self.state_manager.handle_scroll_event(source_view, event)
 
     def _populate_popup(self, source_view: SourceView, menu):
-        return self.state_manager.handle_populate_popup(source_view, menu, self.emit)
+        return self.state_manager.handle_populate_popup(source_view, event, self.emit)

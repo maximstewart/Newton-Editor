@@ -68,10 +68,12 @@ class SourceViewStateManager:
         if is_control and not source_view.state == SourceViewStates.MULTIINSERT:
             logger.debug("Entered Multi-Insert Mode...")
             source_view.state = SourceViewStates.MULTIINSERT
+            source_view.get_buffer().set_is_multi_insert(True)
 
         if not is_control and source_view.state == SourceViewStates.MULTIINSERT:
             logger.debug("Entered Regular Insert Mode...")
-            self.states[source_view.state].marker_manager.clear_mark_sets(source_view)
+            source_view.get_buffer().set_is_multi_insert(False)
+            source_view.get_buffer().clear_insert_marks()
 
             source_view.state = SourceViewStates.INSERT
 
