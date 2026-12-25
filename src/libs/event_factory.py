@@ -80,7 +80,7 @@ class EventFactory(Singleton):
         return re.sub(r'(?<!^)(?=[A-Z])', '_', base_name).lower()
 
 
-class EventNamespace:
+class EventNamespace(Singleton):
     """Dynamic namespace for event types."""
 
     def __init__(self):

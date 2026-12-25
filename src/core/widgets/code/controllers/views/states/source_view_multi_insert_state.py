@@ -8,6 +8,7 @@ from gi.repository import Gtk
 # Application imports
 from libs.event_factory import Event_Factory
 from libs.dto.states import CursorAction
+from libs.dto.code.insert_mark_action import InsertMarkAction
 
 from .source_view_base_state import SourceViewsBaseState
 
@@ -79,7 +80,12 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         }
 
         kind, move_fn = step_map[step]
-        move_fn(is_forward, is_selection, leader_only)
+
+        action = InsertMarkAction()
+        action.is_forward   = is_forward
+        action.is_selection = is_selection
+        action.leader_only  = leader_only
+        move_fn(action)
 
         return True
 

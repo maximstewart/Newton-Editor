@@ -1,6 +1,4 @@
 # Python imports
-from random import getrandbits
-from dataclasses import dataclass, field
 
 # Lib imports
 import gi
@@ -8,31 +6,14 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
 
 # Application imports
-
-
-
-@dataclass
-class InsertMark:
-    mark_id: str        = field(default_factory = lambda: f"{getrandbits(128):032x}")
-    is_selection: bool  = False
-    left_gravity: bool  = False
-    start: Gtk.TextMark = field(init = False)
-    end: Gtk.TextMark   = field(init = False)
-
-    def __post_init__(self):
-        self.start = Gtk.TextMark.new(f"multi-insert-start-{self.mark_id}", self.left_gravity)
-        self.end   = Gtk.TextMark.new(f"multi-insert-end-{self.mark_id}", self.left_gravity)
+from libs.dto.code.insert_mark import InsertMark
+from libs.dto.code.insert_mark_action import InsertMarkAction
 
 
 
 class InsertMarkerManagerMixin:
 
-    def buffer_action_as_user(
-        self,
-        method: str,
-        *args,
-        **kwargs
-    ):
+    def buffer_action_as_user(self, method: str, *args, **kwargs):
 
         try:
             self.begin_user_action()
@@ -151,106 +132,56 @@ class InsertMarkerManagerMixin:
 
         del marks
 
-    def move_marks_by_char_logical_positions(
-        self,
-        is_forward:   bool,
-        is_selection: bool,
-        leader_only:  bool
-    ):
-        self._move_marks_by_action(
-            is_forward,
-            is_selection,
-            leader_only,
-            "forward_char",
-            "backward_char"
-        )
+    def move_marks_by_char_logical_positions(self, action: InsertMarkAction):
+        action.forward_action  = "forward_char"
+        action.backward_action = "backward_char"
 
-    def move_marks_by_char_visual_positions(
-        self,
-        is_forward:   bool,
-        is_selection: bool,
-        leader_only:  bool
-    ):
-        self.move_marks_by_char_logical_positions(
-            is_forward,
-            is_selection,
-            leader_only
-        )
+        self._move_marks_by_action(action)
 
-    def move_marks_by_word(
-        self,
-        is_forward:   bool,
-        is_selection: bool,
-        leader_only:  bool
-    ):
-        self._move_marks_by_action(
-            is_forward,
-            is_selection,
-            leader_only,
-            "forward_word_end",
-            "backward_word_start"
-        )
+    def move_marks_by_char_visual_positions(self, action: InsertMarkAction):
+        self.move_marks_by_char_logical_positions(action)
 
-    def move_marks_by_line(
-        self,
-        is_forward:   bool,
-        is_selection: bool,
-        leader_only:  bool
-    ):
-        self._move_marks_by_action(
-            is_forward,
-            is_selection,
-            leader_only,
-            "forward_line",
-            "backward_line",
-            keep_offset = True
-        )
+    def move_marks_by_word(self, action: InsertMarkAction):
+        action.forward_action  = "forward_word_end"
+        action.backward_action = "backward_word_start"
 
-    def _move_marks_by_action(
-        self,
-        is_forward:      bool,
-        is_selection:    bool,
-        leader_only:     bool,
-        forward_action:  str,
-        backward_action: str,
-        keep_offset:     bool = False,
-    ):
-        marks = [ self.get_wrapped_leader_mark(is_selection) ]
-        if not leader_only:
+        self._move_marks_by_action(action)
+
+    def move_marks_by_line(self, action: InsertMarkAction):
+        action.forward_action  = "forward_line"
+        action.backward_action = "backward_line"
+        action.keep_offset     = True
+
+        self._move_marks_by_action(action)
+
+    def _move_marks_by_action(self, action: InsertMarkAction):
+        marks = [ self.get_wrapped_leader_mark( action.is_selection ) ]
+        if not action.leader_only:
             marks += self.insert_marks
 
         self.clear_insert_mark_highlights()
         for insert_mark in marks:
-            self.move_mark_by_action(
-                insert_mark,
-                forward_action,
-                backward_action,
-                is_forward,
-                is_selection,
-                keep_offset
-            )
+            self.move_mark_by_action(insert_mark, action)
 
         del marks
 
     def move_mark_by_action(
-        self,
-        insert_mark:     InsertMark,
-        forward_action:  str,
-        backward_action: str,
-        is_forward:      bool,
-        is_selection:    bool,
-        keep_offset:     bool = False,
+        self, insert_mark: InsertMark, action: InsertMarkAction
     ):
-        start_iter = self.get_iter_at_mark(insert_mark.start)
-        end_iter   = self.get_iter_at_mark(insert_mark.end)
-        offset     = start_iter.get_line_offset()
-        insert_mark.is_selection = is_selection
+        start_iter               = self.get_iter_at_mark(insert_mark.start)
+        end_iter                 = self.get_iter_at_mark(insert_mark.end)
+        offset                   = start_iter.get_line_offset()
+        insert_mark.is_selection = action.is_selection
 
-        getattr(start_iter, forward_action if is_forward else backward_action)()
-        if keep_offset:
+        getattr(
+            start_iter,
+            action.forward_action if action.is_forward else action.backward_action
+        )()
+
+        if action.keep_offset:
             start_iter.forward_chars(offset)
 
-        if is_selection:
+        if action.is_selection:
             self.move_mark(insert_mark.start, start_iter)
             self.highlight_insert_mark_region(start_iter, end_iter)
 
