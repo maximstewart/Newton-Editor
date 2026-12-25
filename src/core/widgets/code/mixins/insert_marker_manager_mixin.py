@@ -154,38 +154,43 @@ class InsertMarkerManagerMixin:
 
         self._move_marks_by_action(action)
 
+    def get_full_marks_collection(self, is_selection: bool = False):
+        return [ self.get_wrapped_leader_mark(is_selection) ] + self.insert_marks
+
+    def get_sub_marks_collection(self):
+        return self.insert_marks
+
     def _move_marks_by_action(self, action: InsertMarkAction):
-        marks = [ self.get_wrapped_leader_mark( action.is_selection ) ]
-        if not action.leader_only:
-            marks += self.insert_marks
-
         self.clear_insert_mark_highlights()
-        for insert_mark in marks:
-            self.move_mark_by_action(insert_mark, action)
 
-        del marks
+        for insert_mark in self.get_full_marks_collection( action.is_selection ):
+            insert_mark.is_selection = action.is_selection
+            insert_mark.refresh_iters(self)
+
+            self.move_mark_by_action(insert_mark, action)
 
     def move_mark_by_action(
         self, insert_mark: InsertMark, action: InsertMarkAction
     ):
-        start_iter               = self.get_iter_at_mark(insert_mark.start)
-        end_iter                 = self.get_iter_at_mark(insert_mark.end)
-        offset                   = start_iter.get_line_offset()
-        insert_mark.is_selection = action.is_selection
-
-        getattr(
-            start_iter,
-            action.forward_action if action.is_forward else action.backward_action
-        )()
-
-        if action.keep_offset:
-            start_iter.forward_chars(offset)
+        insert_mark.apply_move_action_to_iters(
+            action.forward_action if action.is_forward else action.backward_action,
+            action.keep_offset,
+            action.is_selection
+        )
 
         if action.is_selection:
-            self.move_mark(insert_mark.start, start_iter)
-            self.highlight_insert_mark_region(start_iter, end_iter)
-
+            self.move_mark_as_selection(insert_mark)
             return
 
-        self.move_mark(insert_mark.start, start_iter)
-        self.move_mark(insert_mark.end, start_iter)
+        self.move_mark_as_unit(insert_mark)
+
+    def move_mark_as_selection(self, insert_mark: InsertMark):
+        self.move_mark_as_unit(insert_mark)
+
+        self.highlight_insert_mark_region(
+            insert_mark.start_iter, insert_mark.end_iter
+        )
+
+    def move_mark_as_unit(self, insert_mark: InsertMark):
+        self.move_mark(insert_mark.start, insert_mark.start_iter)
+        self.move_mark(insert_mark.end, insert_mark.end_iter)
