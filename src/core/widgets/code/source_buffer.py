@@ -89,6 +89,10 @@ class SourceBuffer(GtkSource.Buffer, InsertMarkerManagerMixin):
     def set_is_multi_insert(self, is_multi_insert: bool):
         self.is_multi_insert = is_multi_insert
 
+        if not self.is_multi_insert:
+            self.clear_insert_marks()
+            self._leader_mark = None
+
     def block_changed_signal(self):
         self._block_handler("changed")
 

@@ -25,14 +25,17 @@ class InsertMarkerManagerMixin:
             self.end_user_action()
 
     def get_wrapped_leader_mark(self) -> InsertMark:
-        leader_mark: InsertMark  = InsertMark()
-        leader_mark.set_is_leader(True)
+        leader_mark = getattr(self, "_leader_mark", None)
 
-        leader_mark.start = self.get_insert()
-        leader_mark.end   = self.get_selection_bound()
+        if not leader_mark:
+            leader_mark: InsertMark = InsertMark()
+            self._leader_mark       = leader_mark
 
-        if self.get_has_selection():
-            leader_mark.is_selection = True
+            leader_mark.set_is_leader(True)
+
+        leader_mark.start        = self.get_insert()
+        leader_mark.end          = self.get_selection_bound()
+        leader_mark.is_selection = self.get_has_selection()
 
         return leader_mark
 
