@@ -24,14 +24,23 @@ class InsertMarkerManagerMixin:
         finally:
             self.end_user_action()
 
-    def get_wrapped_leader_mark(self, is_selection: bool = False) -> InsertMark:
+    def get_wrapped_leader_mark(self) -> InsertMark:
         leader_mark: InsertMark  = InsertMark()
+        leader_mark.set_is_leader(True)
 
-        leader_mark.start        = self.get_insert()
-        leader_mark.end          = self.get_selection_bound()
-        leader_mark.is_selection = is_selection
+        leader_mark.start = self.get_insert()
+        leader_mark.end   = self.get_selection_bound()
+
+        if self.get_has_selection():
+            leader_mark.is_selection = True
 
         return leader_mark
+
+    def get_full_marks_collection(self) -> list[InsertMark]:
+        return [ self.get_wrapped_leader_mark() ] + self.insert_marks
+
+    def get_sub_marks_collection(self) -> list[InsertMark]:
+        return self.insert_marks
 
     def create_insert(self, target_iter: Gtk.TextIter) -> InsertMark:
         insert_mark: InsertMark = InsertMark()
@@ -72,65 +81,45 @@ class InsertMarkerManagerMixin:
 
         return True
 
-    def highlight_insert_mark_region(
-        self, start_iter: Gtk.TextIter, end_iter: Gtk.TextIter
-    ):
-        tag_table     = self.get_tag_table()
-        selection_tag = tag_table.lookup("selection")
-
-        if start_iter.compare(end_iter) <= 0:
-            self.apply_tag(selection_tag, start_iter, end_iter)
-        else:
-            self.apply_tag(selection_tag, end_iter, start_iter)
-
     def clear_insert_mark_highlights(self):
         tag_table     = self.get_tag_table()
-        selection_tag = tag_table.lookup("selection")
+        selection_tag = tag_table.lookup(self.insert_marker_highlight_key)
 
         start_iter, end_iter = self.get_bounds()
         self.remove_tag( selection_tag, start_iter, end_iter )
 
     # NOTE: Must be wrap called from 'buffer_action_as_user' method
     def insert_text_at_markers(self, char_str: str):
-        marks = self.insert_marks + [ self.get_wrapped_leader_mark( self.get_has_selection() ) ]
+        self.clear_insert_mark_highlights()
 
-        for insert_mark in marks:
-            start_iter = self.get_iter_at_mark(insert_mark.start)
-            end_iter   = self.get_iter_at_mark(insert_mark.end)
+        for insert_mark in self.get_full_marks_collection():
+            insert_mark.refresh_iters(self)
 
             if insert_mark.is_selection:
-                self.clear_insert_mark_highlights()
-                self.delete(start_iter, end_iter)
+                self.delete(insert_mark.start_iter, insert_mark.end_iter)
                 insert_mark.is_selection = False
 
-            start_iter = self.get_iter_at_mark(insert_mark.start)
-            self.insert(start_iter, char_str, -1)
-
-        del marks
+            insert_mark.refresh_iters(self)
+            self.insert(insert_mark.start_iter, char_str, -1)
 
     # NOTE: Must be wrap called from 'buffer_action_as_user' method
     def remove_text_at_markers(self, char_key: str):
-        marks = self.insert_marks + [ self.get_wrapped_leader_mark( self.get_has_selection() ) ]
+        self.clear_insert_mark_highlights()
 
-        for insert_mark in marks:
-            start_iter = self.get_iter_at_mark(insert_mark.start)
-            end_iter   = self.get_iter_at_mark(insert_mark.end)
+        for insert_mark in self.get_full_marks_collection():
+            insert_mark.refresh_iters(self)
 
             if insert_mark.is_selection:
-                self.clear_insert_mark_highlights()
-                self.delete(start_iter, end_iter)
+                self.delete(insert_mark.start_iter, insert_mark.end_iter)
                 insert_mark.is_selection = False
 
                 continue
 
-            start_iter = self.get_iter_at_mark(insert_mark.start)
-
+            insert_mark.refresh_iters(self)
             if char_key == "DELETE":
-                start_iter.forward_char()
+                insert_mark.start_iter.forward_char()
 
-            self.backspace(start_iter, interactive = True, default_editable = True)
-
-        del marks
+            self.backspace(insert_mark.start_iter, interactive = True, default_editable = True)
 
     def move_marks_by_char_logical_positions(self, action: InsertMarkAction):
         action.forward_action  = "forward_char"
@@ -154,20 +143,21 @@ class InsertMarkerManagerMixin:
 
         self._move_marks_by_action(action)
 
-    def get_full_marks_collection(self, is_selection: bool = False):
-        return [ self.get_wrapped_leader_mark(is_selection) ] + self.insert_marks
-
-    def get_sub_marks_collection(self):
-        return self.insert_marks
-
     def _move_marks_by_action(self, action: InsertMarkAction):
         self.clear_insert_mark_highlights()
 
-        for insert_mark in self.get_full_marks_collection( action.is_selection ):
+        for insert_mark in self.get_full_marks_collection():
             insert_mark.is_selection = action.is_selection
             insert_mark.refresh_iters(self)
 
             self.move_mark_by_action(insert_mark, action)
+
+        if action.is_selection: return
+
+        self.prune_overlapping_marks()
+
+    def prune_overlapping_marks(self):
+        ...
 
     def move_mark_by_action(
         self, insert_mark: InsertMark, action: InsertMarkAction
@@ -180,16 +170,12 @@ class InsertMarkerManagerMixin:
 
         if action.is_selection:
             self.move_mark_as_selection(insert_mark)
-            return
-
-        self.move_mark_as_unit(insert_mark)
+        elif not action.is_selection:
+            self.move_mark_as_unit(insert_mark)
 
     def move_mark_as_selection(self, insert_mark: InsertMark):
         self.move_mark_as_unit(insert_mark)
-
-        self.highlight_insert_mark_region(
-            insert_mark.start_iter, insert_mark.end_iter
-        )
+        insert_mark.highlight_region(self)
 
     def move_mark_as_unit(self, insert_mark: InsertMark):
         self.move_mark(insert_mark.start, insert_mark.start_iter)

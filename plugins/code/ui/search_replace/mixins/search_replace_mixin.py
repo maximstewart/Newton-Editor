@@ -32,7 +32,7 @@ class SearchReplaceMixin(SearchMixin, ReplaceMixin):
     def _find_entry_search_change(self, entry):
         search_text        = entry.get_text()
         buffer             = self.active_view.get_buffer()
-        self.highlight_tag = buffer.get_tag_table().lookup("search-highlight")
+        self.highlight_tag = buffer.get_tag_table().lookup(buffer.search_highlight_key)
 
         if not search_text:
             self.update_style(-1)

@@ -72,14 +72,16 @@ class SourceBuffer(GtkSource.Buffer, InsertMarkerManagerMixin):
 
     def _create_tags(self):
         # TODO: make configurable
+        self.insert_marker_highlight_key = "insert-marker-highlight"
         self.create_tag(
-            "selection",
+            self.insert_marker_highlight_key,
             background = "rgba(111, 168, 220, 0.64)",
             foreground = "#ffffff"
         )
 
+        self.search_highlight_key = "search-highlight"
         self.create_tag(
-            "search-highlight",
+            self.search_highlight_key,
             background = "yellow",
             foreground = "black"
         )
