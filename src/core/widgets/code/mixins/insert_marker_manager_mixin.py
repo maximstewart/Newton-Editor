@@ -42,7 +42,7 @@ class InsertMarkerManagerMixin:
     def get_sub_marks_collection(self) -> list[InsertMark]:
         return self.insert_marks
 
-    def create_insert(self, target_iter: Gtk.TextIter) -> InsertMark:
+    def create_insert_mark(self, target_iter: Gtk.TextIter) -> InsertMark:
         insert_mark: InsertMark = InsertMark()
 
         insert_mark.start.set_visible(True)
@@ -53,16 +53,18 @@ class InsertMarkerManagerMixin:
 
         return insert_mark
 
-    def remove_insert(self, target_iter: Gtk.TextIter) -> bool:
+    def remove_insert_mark(self, insert_mark: InsertMark):
+        insert_mark.start.set_visible(False)
+        self.delete_mark(insert_mark.start)
+        self.delete_mark(insert_mark.end)
+        self.insert_marks.remove(insert_mark)
+
+    def remove_insert_mark_by_iter(self, target_iter: Gtk.TextIter) -> bool:
         marks = target_iter.get_marks()
 
         for insert_mark in self.insert_marks:
             if not insert_mark.start in marks: continue
-
-            insert_mark.start.set_visible(False)
-            self.delete_mark(insert_mark.start)
-            self.delete_mark(insert_mark.end)
-            self.insert_marks.remove(insert_mark)
+            self.remove_insert_mark(insert_mark)
 
             return True
 
@@ -157,7 +159,18 @@ class InsertMarkerManagerMixin:
         self.prune_overlapping_marks()
 
     def prune_overlapping_marks(self):
-        ...
+        seen_offsets = set()
+
+        for insert_mark in self.get_full_marks_collection():
+            offset = self.get_iter_at_mark(insert_mark.start).get_offset()
+
+            if insert_mark.is_leader or offset not in seen_offsets:
+                seen_offsets.add(offset)
+                continue
+
+            self.remove_insert_mark(insert_mark)
+
+        del seen_offsets
 
     def move_mark_by_action(
         self, insert_mark: InsertMark, action: InsertMarkAction

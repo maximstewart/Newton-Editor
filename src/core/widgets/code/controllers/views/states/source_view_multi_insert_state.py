@@ -110,10 +110,10 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
             target_itr.forward_visible_line()
             target_itr.backward_char()
 
-        if buffer.remove_insert(target_itr):
+        if buffer.remove_insert_mark_by_iter(target_itr):
             return
 
-        buffer.create_insert(target_itr)
+        buffer.create_insert_mark(target_itr)
 
     def key_press_event(self, source_view, event, key_mapper):
         modkeys_states = key_mapper.get_modkeys_states(event)
