@@ -183,4 +183,5 @@ class KeyMapper:
         return Gdk.keyval_name(eve.keyval).lower()
 
     def get_char(self, eve) -> str:
-        return chr( Gdk.keyval_to_unicode(eve.keyval) )
+        codepoint = Gdk.keyval_to_unicode(eve.keyval)
+        return chr(codepoint) if codepoint else ""

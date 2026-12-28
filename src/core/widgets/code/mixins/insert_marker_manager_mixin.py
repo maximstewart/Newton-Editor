@@ -18,7 +18,7 @@ class InsertMarkerManagerMixin:
         try:
             self.begin_user_action()
 
-            getattr(self, method)(*args, **kwargs)
+            return getattr(self, method)(*args, **kwargs)
         except Exception as e:
             logger.error(e)
         finally:
@@ -38,6 +38,24 @@ class InsertMarkerManagerMixin:
         leader_mark.is_selection = self.get_has_selection()
 
         return leader_mark
+
+    def get_target_insert_iter(self, source_view: "SourceView", event) -> Gtk.TextIter:
+        coords = source_view.window_to_buffer_coords(
+            Gtk.TextWindowType.TEXT,
+            event.x,
+            event.y,
+        )
+
+        is_over_text, target_itr, _ = source_view.get_iter_at_position(
+            coords.buffer_x,
+            coords.buffer_y,
+        )
+
+        if not is_over_text:
+            target_itr.forward_visible_line()
+            target_itr.backward_char()
+
+        return target_itr
 
     def get_full_marks_collection(self) -> list[InsertMark]:
         return [ self.get_wrapped_leader_mark() ] + self.insert_marks
@@ -94,7 +112,7 @@ class InsertMarkerManagerMixin:
         self.remove_tag( selection_tag, start_iter, end_iter )
 
     # NOTE: Must be wrap called from 'buffer_action_as_user' method
-    def insert_text_at_markers(self, char_str: str):
+    def insert_text_at_markers(self, char_str: str = ""):
         self.clear_insert_mark_highlights()
 
         for insert_mark in self.get_full_marks_collection():
@@ -108,7 +126,7 @@ class InsertMarkerManagerMixin:
             self.insert(insert_mark.start_iter, char_str, -1)
 
     # NOTE: Must be wrap called from 'buffer_action_as_user' method
-    def remove_text_at_markers(self, char_key: str):
+    def remove_text_at_markers(self, char_key: str = ""):
         self.clear_insert_mark_highlights()
 
         for insert_mark in self.get_full_marks_collection():
@@ -125,6 +143,45 @@ class InsertMarkerManagerMixin:
                 insert_mark.start_iter.forward_char()
 
             self.backspace(insert_mark.start_iter, interactive = True, default_editable = True)
+
+    # NOTE: Must be wrap called from 'buffer_action_as_user' method
+    def cut_text_at_markers(self) -> str:
+        self.clear_insert_mark_highlights()
+
+        cut_txt_str = ""
+
+        for insert_mark in self.get_full_marks_collection():
+            if not insert_mark.is_selection: continue
+
+            cut_txt_str += \
+                "\n"    +  \
+                self.get_text(
+                    insert_mark.start_iter,
+                    insert_mark.end_iter,
+                    include_hidden_chars = True
+                )
+
+            self.delete(insert_mark.start_iter, insert_mark.end_iter)
+            insert_mark.is_selection = False
+
+        return cut_txt_str
+
+    # NOTE: Must be wrap called from 'buffer_action_as_user' method
+    def copy_text_at_markers(self) -> str:
+        copy_txt_str = ""
+
+        for insert_mark in self.get_full_marks_collection():
+            if not insert_mark.is_selection: continue
+
+            copy_txt_str += \
+                "\n"     +  \
+                self.get_text(
+                    insert_mark.start_iter,
+                    insert_mark.end_iter,
+                    include_hidden_chars = True
+                )
+
+        return copy_txt_str
 
     def move_marks_by_char_logical_positions(self, action: InsertMarkAction):
         action.forward_action  = "forward_char"
