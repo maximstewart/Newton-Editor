@@ -151,29 +151,21 @@ class InsertMarkerManagerMixin:
     def _move_marks_by_action(self, action: InsertMarkAction):
         self.clear_insert_mark_highlights()
 
-        for insert_mark in self.get_full_marks_collection():
+        all_marks = self.get_full_marks_collection()
+        marks     = all_marks[:1] if action.leader_only else all_marks
+
+        for insert_mark in marks:
             insert_mark.is_selection = action.is_selection
             insert_mark.refresh_iters(self)
 
             self.move_mark_by_action(insert_mark, action)
 
+        del all_marks
+        del marks
+
         if action.is_selection: return
 
         self.prune_overlapping_marks()
-
-    def prune_overlapping_marks(self):
-        seen_offsets = set()
-
-        for insert_mark in self.get_full_marks_collection():
-            offset = self.get_iter_at_mark(insert_mark.start).get_offset()
-
-            if insert_mark.is_leader or offset not in seen_offsets:
-                seen_offsets.add(offset)
-                continue
-
-            self.remove_insert_mark(insert_mark)
-
-        del seen_offsets
 
     def move_mark_by_action(
         self, insert_mark: InsertMark, action: InsertMarkAction
@@ -196,3 +188,17 @@ class InsertMarkerManagerMixin:
     def move_mark_as_unit(self, insert_mark: InsertMark):
         self.move_mark(insert_mark.start, insert_mark.start_iter)
         self.move_mark(insert_mark.end, insert_mark.end_iter)
+
+    def prune_overlapping_marks(self):
+        seen_offsets = set()
+
+        for insert_mark in self.get_full_marks_collection():
+            offset = self.get_iter_at_mark(insert_mark.start).get_offset()
+
+            if insert_mark.is_leader or offset not in seen_offsets:
+                seen_offsets.add(offset)
+                continue
+
+            self.remove_insert_mark(insert_mark)
+
+        del seen_offsets

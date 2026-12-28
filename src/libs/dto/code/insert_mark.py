@@ -20,6 +20,7 @@ class InsertMark:
     start:          Gtk.TextMark = field(init = False)
     end:            Gtk.TextMark = field(init = False)
     desired_offset: int          = -1
+    landed:         tuple        = ()
     is_leader:      bool         = False
     is_selection:   bool         = False
     left_gravity:   bool         = False
