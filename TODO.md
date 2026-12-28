@@ -9,7 +9,6 @@ ___
 ___
 ### Fix
 - Fix in multi-insert mode cursor insert upon <Ctrl\>v and cut upon <Ctrl\>x
-- Fix in multi-insert mode cursor selection movement to not overlap bounds
 - Fix <Ctrl\>y/<Ctrl\>z in multi-insert mode being funky with selection edit
     Maybe lock to current line per mark
 - Fix LSP WS Server to Godot LSP Server communication

@@ -154,40 +154,68 @@ class InsertMarkerManagerMixin:
         all_marks = self.get_full_marks_collection()
         marks     = all_marks[:1] if action.leader_only else all_marks
 
-        for insert_mark in marks:
-            insert_mark.is_selection = action.is_selection
+        for insert_mark in all_marks: # Note 'all_marks'
             insert_mark.refresh_iters(self)
 
-            self.move_mark_by_action(insert_mark, action)
+        for insert_mark in marks:     # Note 'marks'
+            self.pre_move_mark_by_action(insert_mark, action)
 
-        del all_marks
-        del marks
+        if action.is_selection:
+            self._block_overlapping_moves(marks, all_marks)
 
-        if action.is_selection: return
+        for insert_mark in marks:
+            insert_mark.commit_move_action_to_iters(action.keep_offset)
+
+            self.move_mark(insert_mark.start, insert_mark.start_iter)
+            self.move_mark(insert_mark.end, insert_mark.end_iter)
+
+        if action.is_selection:
+            for insert_mark in all_marks:
+                insert_mark.highlight_region(self)
+
+            return
 
         self.prune_overlapping_marks()
 
-    def move_mark_by_action(
+    def _block_overlapping_moves(self, marks: list, all_marks: list):
+        """
+            Cursor    Current    Wants
+            A         0 -> 3    0 -> 4
+            B         5 -> 3    5 -> 9 (head crosses the anchor)
+            C         8 -> 10   8 -> 11
+
+            A is checked against B's target (5–9). There is no overlap, so A passes.
+            B is checked and runs into C, so it's blocked and goes back to covering 3–5.
+            A's target (0–4) now overlaps B, but A was already checked.
+
+            'while' loop only matters when a head crosses its anchor, as B's does in above example.
+            Otherwise a target contains the current selection, so snapping back only shrinks it
+            and one pass happens...
+        """
+
+        blocked_one = True
+
+        while blocked_one:
+            blocked_one = False
+
+            for insert_mark in marks:
+                if any(
+                    insert_mark.intrudes_on(_mark)
+                    for _mark in all_marks if _mark is not insert_mark
+                ):
+                    insert_mark.block_move()
+                    blocked_one = True
+
+    def pre_move_mark_by_action(
         self, insert_mark: InsertMark, action: InsertMarkAction
     ):
+        insert_mark.is_selection = action.is_selection
+
         insert_mark.apply_move_action_to_iters(
             action.forward_action if action.is_forward else action.backward_action,
             action.keep_offset,
             action.is_selection
         )
-
-        if action.is_selection:
-            self.move_mark_as_selection(insert_mark)
-        elif not action.is_selection:
-            self.move_mark_as_unit(insert_mark)
-
-    def move_mark_as_selection(self, insert_mark: InsertMark):
-        self.move_mark_as_unit(insert_mark)
-        insert_mark.highlight_region(self)
-
-    def move_mark_as_unit(self, insert_mark: InsertMark):
-        self.move_mark(insert_mark.start, insert_mark.start_iter)
-        self.move_mark(insert_mark.end, insert_mark.end_iter)
 
     def prune_overlapping_marks(self):
         seen_offsets = set()
