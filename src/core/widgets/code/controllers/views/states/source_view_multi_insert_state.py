@@ -154,10 +154,7 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
         buffer      = source_view.get_buffer()
         target_iter = buffer.get_target_insert_iter(source_view, event)
 
-        if buffer.remove_insert_mark_by_iter(target_iter):
-            return
-
-        buffer.create_insert_mark(target_iter)
+        buffer.toggle_insert_mark_at_iter(target_iter)
 
     def key_press_event(self, source_view, event, key_mapper):
         buffer         = source_view.get_buffer()

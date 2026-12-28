@@ -14,7 +14,6 @@ from libs.dto.code.insert_mark_action import InsertMarkAction
 class InsertMarkerManagerMixin:
 
     def buffer_action_as_user(self, method: str, *args, **kwargs):
-
         try:
             self.begin_user_action()
 
@@ -63,7 +62,7 @@ class InsertMarkerManagerMixin:
     def get_sub_marks_collection(self) -> list[InsertMark]:
         return self.insert_marks
 
-    def create_insert_mark(self, target_iter: Gtk.TextIter) -> InsertMark:
+    def create_insert_mark_at_iter(self, target_iter: Gtk.TextIter) -> InsertMark:
         insert_mark: InsertMark = InsertMark()
 
         insert_mark.start.set_visible(True)
@@ -74,11 +73,35 @@ class InsertMarkerManagerMixin:
 
         return insert_mark
 
+    def toggle_insert_mark_at_iter(self, target_iter: Gtk.TextIter):
+        if self.remove_insert_mark_by_iter(target_iter):
+            return
+
+        self.create_insert_mark_at_iter(target_iter)
+
+    def create_insert_mark_at_position(self, line: int, offset: int = 0) -> InsertMark:
+        insert_mark: InsertMark   = InsertMark()
+        target_iter: Gtk.TextIter = self.get_iter_at_line_offset(line, offset)
+
+        insert_mark.start.set_visible(True)
+
+        self.add_mark(insert_mark.start, target_iter)
+        self.add_mark(insert_mark.end, target_iter)
+        self.insert_marks.append(insert_mark)
+
+        return insert_mark
+
     def remove_insert_mark(self, insert_mark: InsertMark):
-        insert_mark.start.set_visible(False)
-        self.delete_mark(insert_mark.start)
-        self.delete_mark(insert_mark.end)
-        self.insert_marks.remove(insert_mark)
+        try:
+            insert_mark.start.set_visible(False)
+            self.delete_mark(insert_mark.start)
+            self.delete_mark(insert_mark.end)
+            self.insert_marks.remove(insert_mark)
+        except Exception as e:
+            logger.error(e)
+            return False
+
+        return True
 
     def remove_insert_mark_by_iter(self, target_iter: Gtk.TextIter) -> bool:
         marks = target_iter.get_marks()
