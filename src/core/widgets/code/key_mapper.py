@@ -43,6 +43,12 @@ class CtrlShiftAltKeyState:
     held: dict     = {}
     released: dict = {}
 
+class ModKeysStates:
+    is_control: bool = False
+    is_shift: bool   = False
+    is_alt: bool     = False
+    is_super: bool   = False
+
 
 
 class KeyMapper:
@@ -140,16 +146,14 @@ class KeyMapper:
             return self.states[self.state].released[char_str]
 
     def _set_key_state(self, eve):
-        is_control, \
-        is_shift,   \
-        is_alt      = self.get_modkeys_states(eve)
+        modkeys_states = self.get_modkeys_states(eve)
 
-        self.state  = NoKeyState
-        if is_control:
+        self.state     = NoKeyState
+        if modkeys_states.is_control:
             self.state = self.state | CtrlKeyState
-        if is_shift:
+        if modkeys_states.is_shift:
             self.state = self.state | ShiftKeyState
-        if is_alt:
+        if modkeys_states.is_alt:
             self.state = self.state | AltKeyState
 
     def is_control(self, eve):
@@ -167,17 +171,23 @@ class KeyMapper:
     def get_raw_keyname(self, eve) -> str:
         return Gdk.keyval_name(eve.keyval)
 
-    def get_modkeys_states(self, eve) -> tuple:
-        modifiers  = Gdk.ModifierType(eve.get_state() & ~Gdk.ModifierType.LOCK_MASK)
-        is_control = modifiers & Gdk.ModifierType.CONTROL_MASK
-        is_shift   = modifiers & Gdk.ModifierType.SHIFT_MASK
+    def get_modkeys_states(self, eve) -> ModKeyStates:
+        modifiers      = Gdk.ModifierType(eve.get_state() & ~Gdk.ModifierType.LOCK_MASK)
+        is_control     = modifiers & Gdk.ModifierType.CONTROL_MASK
+        is_shift       = modifiers & Gdk.ModifierType.SHIFT_MASK
+        is_super       = modifiers & Gdk.ModifierType.SUPER_MASK
 
         try:
             is_alt = modifiers & Gdk.ModifierType.ALT_MASK
         except:
             is_alt = modifiers & Gdk.ModifierType.MOD1_MASK
-        
-        return is_control, is_shift, is_alt
+
+        modkeys_states            = ModKeysStates()
+        modkeys_states.is_control = is_control
+        modkeys_states.is_shift   = is_shift
+        modkeys_states.is_alt     = is_alt
+        modkeys_states.is_super   = is_super
+        return modkeys_states
 
     def get_keyname(self, eve) -> str:
         return Gdk.keyval_name(eve.keyval).lower()

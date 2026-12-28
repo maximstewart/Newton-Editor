@@ -25,25 +25,21 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
     def _do_modkey_actions(
         self, source_view, char_key: str, modkeys_states
     ) -> bool:
-        is_control, \
-        is_shift,   \
-        is_alt       = modkeys_states
-
-        if is_control:
+        if modkeys_states.is_control:
             if self._do_cut_copy_paste(source_view, char_key):
                 return True
 
-        if is_shift:
+        if modkeys_states.is_shift:
             ...
 
-        if is_alt:
+        if modkeys_states.is_alt:
             ...
 
         return False
 
 
     def _do_delete(
-        self, source_view, char_key: str
+        self, source_view, char_key: str, modkeys_states
     ) -> bool:
         if char_key not in {"BACKSPACE", "DELETE"}: return False
 
@@ -84,13 +80,9 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
     ) -> bool:
         if char_key not in {"LEFT", "RIGHT", "UP", "DOWN"}: return False
 
-        is_control, \
-        is_shift,   \
-        is_alt,     \
-        is_super      = modkeys_states
         is_horizontal = char_key in {"LEFT", "RIGHT"}
-        is_selection  = is_shift
-        leader_only   = is_super
+        is_selection  = modkeys_states.is_shift
+        leader_only   = modkeys_states.is_super
         emit          = None,
 
         direction = {
@@ -102,7 +94,7 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
 
         step  = \
             Gtk.MovementStep.VISUAL_POSITIONS if is_horizontal else Gtk.MovementStep.DISPLAY_LINES
-        if is_control:
+        if modkeys_states.is_control:
             step = Gtk.MovementStep.WORDS
 
         count = direction
@@ -158,7 +150,6 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
 
     def key_press_event(self, source_view, event, key_mapper):
         buffer         = source_view.get_buffer()
-        is_super       = key_mapper.is_super(event)
         is_future      = key_mapper._key_release_event(event)
         char_str       = key_mapper.get_char(event)
         char_key       = key_mapper.get_raw_keyname(event).upper()
@@ -176,10 +167,10 @@ class SourceViewsMultiInsertState(SourceViewsBaseState):
             return True if not response else response
 
         # NOTE: Override default 'move_cursor' event logic
-        if self._do_cursor_moved(source_view, char_key, (*modkeys_states, is_super)):
+        if self._do_cursor_moved(source_view, char_key, modkeys_states):
             return True
 
-        if self._do_delete(source_view, char_key):
+        if self._do_delete(source_view, char_key, modkeys_states):
             return True
 
         if self._do_modkey_actions(source_view, char_key, modkeys_states):
