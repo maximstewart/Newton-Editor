@@ -22,4 +22,5 @@ def execute(
     undo_manager = buffer.get_undo_manager()
 
     if undo_manager.can_redo():
+        buffer.clear_insert_marks()
         buffer.redo()

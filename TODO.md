@@ -8,7 +8,6 @@ ___
 
 ___
 ### Fix
-- Fix <Ctrl\>y/<Ctrl\>z in multi-insert mode being funky with selection edit
 - Fix LSP WS Server to Godot LSP Server communication
 
 ___
