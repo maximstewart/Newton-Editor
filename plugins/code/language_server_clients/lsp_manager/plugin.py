@@ -1,23 +1,18 @@
 # Python imports
 
 # Lib imports
-import gi
-
-from gi.repository import GLib
 
 # Application imports
-from libs.event_factory import Event_Factory, Code_Event_Types
+from libs.controllers.controller_manager import ControllerManagerException
 from libs.dto.states import SourceViewStates
+from libs.event_factory import Event_Factory, Code_Event_Types
 
 from plugins.plugin_types import PluginCode
 
-from .dto.code import events as lsp_events
-from .commands import Commands
-from .lsp_manager import LSPManager
-
-
-
-lsp_manager = LSPManager()
+from . import events as lsp_events
+from .commands import Definition, Implementation, References, Toggle
+from .manager import LSPManager
+from .provider import Provider, ProviderResponseCache
 
 
 
@@ -25,94 +20,94 @@ class Plugin(PluginCode):
     def __init__(self):
         super(Plugin, self).__init__()
 
+        self.lsp_manager: LSPManager = None
+        self.provider: Provider      = None
+        self.commands: list          = []
+
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
         ...
 
     def load(self):
+        self.provider                = Provider()
+        self.provider.response_cache = ProviderResponseCache()
+        lsp_manager                  = LSPManager(self.provider)
+
+        try:
+            self.register_controller("lsp_manager", lsp_manager)
+        except ControllerManagerException as e:
+            logger.error(f"LSP Manager V2: Is another LSP Manager loaded? Not loading... {e}")
+            lsp_manager.tear_down()
+            LSPManager.destroy()
+            return
+
+        self.lsp_manager = lsp_manager
+        self.commands    = [
+            command(lsp_manager)
+            for command in [Toggle, Definition, References, Implementation]
+        ]
+
         Event_Factory.register_events( lsp_events.__dict__.items() )
 
-        self.register_controller("lsp_manager", lsp_manager)
-
-        window = self.request_ui_element("main-window")
-
-        lsp_manager.ui_manager.map_parent_resize_event(window)
-
-        self._manage_signals("register_command")
-
+        self._manage_commands("register_command")
         self._manage_provider("register_provider")
+        self._load_dialog()
 
-        event  = Event_Factory.create_event(
+    def unload(self):
+        if not self.lsp_manager: return
+
+        self._manage_provider("unregister_provider")
+        self._manage_commands("unregister_command")
+        self._unload_dialog()
+
+        self.lsp_manager.tear_down()
+        self.unregister_controller("lsp_manager")
+        LSPManager.destroy()
+
+        Event_Factory.unregister_events( lsp_events.__dict__.items() )
+
+        self.lsp_manager = None
+        self.provider    = None
+        self.commands    = []
+
+    def run(self):
+        ...
+
+    def _manage_commands(self, action: str):
+        for command in self.commands:
+            event = Event_Factory.create_event(
+                action,
+                command_name = command.name,
+                command      = command,
+                binding_mode = "released",
+                binding      = command.binding
+            )
+            self.emit_to("source_views", event)
+
+    def _manage_provider(self, action: str):
+        event = Event_Factory.create_event(
+            action,
+            provider_name = "LSP Completer",
+            provider      = self.provider,
+            language_ids  = []
+        )
+        self.emit_to("completion", event)
+
+    def _load_dialog(self):
+        self.lsp_manager.dialog.map_parent( self.request_ui_element("main-window") )
+
+        event = Event_Factory.create_event(
             "create_source_view",
             state = SourceViewStates.INDEPENDENT
         )
         self.emit_to("source_views", event)
 
         scrolled_win, source_view = event.response
-        lsp_manager.ui_manager.set_source_view(scrolled_win, source_view)
+        self.lsp_manager.dialog.form.set_source_view(scrolled_win, source_view)
 
-    def unload(self):
-        Event_Factory.unregister_events( lsp_events.__dict__.items() )
-
-        self.unregister_controller("lsp_manager")
-
-        window = self.request_ui_element("main-window")
-
-        lsp_manager.ui_manager.unmap_parent_resize_event(window)
-
-        self._manage_signals("unregister_command")
-
-        self._manage_provider("unregister_provider")
-
-        lsp_manager.handle_destroy()
-
-    def _manage_signals(self, action: str):
-        _commands             = Commands
-        _commands.lsp_manager = lsp_manager
-
-        event = Event_Factory.create_event(action,
-            command_name = "lsp_manager_toggle",
-            command      = _commands.lsp_manager_toggle,
-            binding_mode = "released",
-            binding      = "<Shift><Control>l"
-        )
-        self.emit_to("source_views", event)
-
-        event = Event_Factory.create_event(action,
-            command_name = "lsp_references",
-            command      = _commands.lsp_references,
-            binding_mode = "released",
-            binding      = "<Control>i"
-        )
-        self.emit_to("source_views", event)
-
-        event = Event_Factory.create_event(action,
-            command_name = "lsp_implementation",
-            command      = _commands.lsp_implementation,
-            binding_mode = "released",
-            binding      = "<Shift><Control>i"
-        )
-        self.emit_to("source_views", event)
-
-        event = Event_Factory.create_event(action,
-            command_name = "lsp_definition",
-            command      = _commands.lsp_definition,
-            binding_mode = "released",
-            binding      = "<Control>g"
-        )
-        self.emit_to("source_views", event)
-
-    def _manage_provider(self, action: str):
+    def _unload_dialog(self):
         event = Event_Factory.create_event(
-            action,
-            provider_name = "LSP Completer",
-            provider      = lsp_manager.provider,
-            language_ids  = []
+            "remove_source_view",
+            view = self.lsp_manager.dialog.form.source_view
         )
-        self.emit_to("completion", event)
-
-    def run(self):
-        ...
-
-    def generate_plugin_element(self):
-        ...
+        self.emit_to("source_views", event)

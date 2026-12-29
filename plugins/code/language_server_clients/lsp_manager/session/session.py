@@ -1,0 +1,213 @@
+# Python imports
+import enum
+
+# Lib imports
+import gi
+
+from gi.repository import GLib
+
+# Application imports
+from ..lsp.client.lsp_client import LSPClient
+from ..lsp.config import get_lsp_connect_timout
+from ..lsp.dto.code.lsp.lsp_message_structs import LSPResponseRequest
+
+from .document_sync import DocumentSync
+
+
+
+INITIALIZE_TIMEOUT: int = 60000
+SHUTDOWN_TIMEOUT: int   = 5000
+REQUEST_CANCELLED: int  = -32800
+
+
+
+class SessionState(enum.Enum):
+    CONNECTING   = 0
+    INITIALIZING = 1
+    READY        = 2
+    CLOSING      = 3
+    CLOSED       = 4
+
+
+
+class Session:
+    """ One language client, its lifecycle, and the documents it has open. """
+
+    def __init__(self, lang_id: str, client: LSPClient):
+        super(Session, self).__init__()
+
+        self.lang_id: str            = lang_id
+        self.client: LSPClient       = client
+        self.state: SessionState     = SessionState.CONNECTING
+        self.documents: DocumentSync = DocumentSync(self)
+
+        self._timeout_id: int        = None
+
+
+    def on_response(self, session, response):
+        """ Set by the owner to get responses the session doesn't handle itself. """
+        ...
+
+    def on_closed(self, session):
+        """ Set by the owner to know when the session is done. """
+        ...
+
+    def is_ready(self) -> bool:
+        return self.state == SessionState.READY
+
+    def start(self):
+        # Note: Must be set before starting as the server may respond right away.
+        self.client.handle_lsp_response = self._handle_response
+        self.client.start_client()
+        self._await_connection()
+
+    def set_ready(self):
+        if not self.state == SessionState.INITIALIZING: return
+
+        self._clear_timeout()
+        self.state = SessionState.READY
+
+    def send(self, method: str, data: dict) -> bool:
+        if not self.is_ready():
+            logger.debug(f"LSP client for '{self.lang_id}' isn't ready, skipping '{method}'...")
+            return False
+
+        return self._call(method, data)
+
+    def close(self):
+        if self.state in [SessionState.CLOSING, SessionState.CLOSED]: return
+
+        is_connected = not self.state == SessionState.CONNECTING
+
+        self._clear_timeout()
+        self.documents.reset()
+        self.state = SessionState.CLOSING
+
+        if not is_connected or not self._call("send_shutdown_request"):
+            self._finish()
+            return
+
+        self._set_timeout(SHUTDOWN_TIMEOUT, self._on_shutdown_timeout)
+
+    def _call(self, method: str, *args) -> bool:
+        try:
+            getattr(self.client, method)(*args)
+        except Exception as e:
+            logger.error(f"LSP client for '{self.lang_id}' failed '{method}': {repr(e)}")
+            return False
+
+        return True
+
+    @daemon_threaded
+    def _await_connection(self):
+        is_connected = self.client.websocket.wait_for_connection(
+            timeout = get_lsp_connect_timout()
+        )
+
+        GLib.idle_add(self._on_connection_result, is_connected)
+
+    def _on_connection_result(self, is_connected: bool) -> bool:
+        if is_connected or not self.state == SessionState.CONNECTING: return False
+
+        logger.error(f"Failed to connect to LSP server for '{self.lang_id}'")
+        self._finish()
+
+        return False
+
+    def _handle_response(self, response) -> bool:
+        """ Called through 'GLib.idle_add' so must always return False. """
+        logger.debug(f"LSP Response ({self.lang_id}): {response}")
+
+        if self.state == SessionState.CLOSED: return False
+
+        if isinstance(response, dict):
+            self._handle_raw_response(response)
+            return False
+
+        if self.state == SessionState.CLOSING:
+            if self._is_shutdown_response(response):
+                self._call("send_exit_notification")
+                self._finish()
+
+            return False
+
+        self.on_response(self, response)
+
+        return False
+
+    def _handle_raw_response(self, response: dict):
+        if "error" in response:
+            self._handle_error(response)
+            return
+
+        if not response.get("type") == "connected":   return
+        if self.state == SessionState.CLOSING: return
+
+        # Note: Also sent on reconnect, where the server has forgotten everything.
+        self.documents.reset()
+        self.state = SessionState.INITIALIZING
+        self._set_timeout(INITIALIZE_TIMEOUT, self._on_initialize_timeout)
+        self._call("send_initialize_message")
+
+    def _handle_error(self, response: dict):
+        error  = response["error"] or {}
+        method = self.client.get_event_by_id( response.get("id") )
+
+        if error.get("code") == REQUEST_CANCELLED: return
+
+        logger.error(f"LSP error for '{self.lang_id}' on '{method}': {error}")
+
+        if method == "initialize":
+            self.close()
+        elif method == "shutdown":
+            self._finish()
+
+    def _is_shutdown_response(self, response) -> bool:
+        if not isinstance(response, LSPResponseRequest): return False
+        return self.client.get_event_by_id(response.id) == "shutdown"
+
+    def _set_timeout(self, delay: int, callback: callable):
+        """ Only one is ever needed as each belongs to a different state. """
+        self._clear_timeout()
+        self._timeout_id = GLib.timeout_add(delay, callback)
+
+    def _clear_timeout(self):
+        if self._timeout_id is None: return
+
+        GLib.source_remove(self._timeout_id)
+        self._timeout_id = None
+
+    def _on_initialize_timeout(self) -> bool:
+        self._timeout_id = None
+
+        logger.error(
+            f"LSP server for '{self.lang_id}' never answered 'initialize'. "
+            "Closing client, check the server's output..."
+        )
+        self._finish()
+
+        return False
+
+    def _on_shutdown_timeout(self) -> bool:
+        self._timeout_id = None
+        self._finish()
+
+        return False
+
+    def _finish(self):
+        if self.state == SessionState.CLOSED: return
+
+        self._clear_timeout()
+        self.documents.reset()
+        self.state = SessionState.CLOSED
+
+        self._stop_client()
+        self.on_closed(self)
+
+    @daemon_threaded
+    def _stop_client(self):
+        # Note: Closing a websocket can wait on the server so keep it off the UI thread.
+        try:
+            self.client.stop_client()
+        except Exception as e:
+            logger.debug(f"LSP client for '{self.lang_id}' failed to stop: {repr(e)}")

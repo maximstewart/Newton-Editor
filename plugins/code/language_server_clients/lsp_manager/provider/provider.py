@@ -17,7 +17,7 @@ class Provider(GObject.GObject, GtkSource.CompletionProvider):
         This code is an LSP code completion plugin for Newton.
         # NOTE: Some code pulled/referenced from here --> https://github.com/isamert/gedi
     """
-    __gtype_name__ = 'LSPProvider'
+    __gtype_name__ = 'LSPProviderV2'
 
     def __init__(self):
         super(Provider, self).__init__()

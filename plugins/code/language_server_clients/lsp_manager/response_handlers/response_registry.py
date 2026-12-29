@@ -9,44 +9,34 @@ from .default import DefaultHandler
 
 
 class ResponseRegistry:
-    def __init__(self):
+    """ Maps languages to handlers and is the 'context' handlers emit through. """
 
-        self._instances: dict         = {}
-        self._lang_handlers: dict     = {
-            "default": DefaultHandler
-        }
+    def __init__(self, emit: callable, emit_to: callable, provider):
+        super(ResponseRegistry, self).__init__()
 
+        self.emit: callable       = emit
+        self.emit_to: callable    = emit_to
+        self._provider            = provider
 
-    def set_event_hub(self, emit, emit_to, provider = None):
-        self.emit = emit
-        self.emit_to = emit_to
-        self._provider = provider
+        self._instances: dict     = {}
+        self._lang_handlers: dict = {}
 
-
-    def _get_instance(self, handler_cls: type[BaseHandler]) -> BaseHandler:
-        if handler_cls in self._instances: return self._instances[handler_cls]
-
-        self._instances[handler_cls] = handler_cls()
-
-        return self._instances[handler_cls]
 
     def register_handler(self, lang_id: str, handler_cls: type[BaseHandler]):
-        self._lang_handlers[lang_id] = handler_cls
+        self._instances.pop(lang_id, None)
+        self._lang_handlers[lang_id] = handler_cls or DefaultHandler
 
     def unregister_handler(self, lang_id: str):
-        del self._lang_handlers[lang_id]
+        self._instances.pop(lang_id, None)
+        self._lang_handlers.pop(lang_id, None)
 
-    def get_handler(self, lang_id: str = "", method: str = ""):
-        handler_cls = self._lang_handlers.get(
-            lang_id, self._lang_handlers.get("default", DefaultHandler)
-        )
+    def get_handler(self, lang_id: str) -> BaseHandler:
+        if lang_id in self._instances: return self._instances[lang_id]
 
-        if not handler_cls: return None
+        handler = self._lang_handlers.get(lang_id, DefaultHandler)()
+        handler.set_context(self)
+        handler.set_response_cache(self._provider.response_cache)
 
-        return self._get_instance(handler_cls)
+        self._instances[lang_id] = handler
 
-    def close_handler(self, lang_id: str):
-        if not lang_id in self._lang_handlers: return
-
-        handler_cls = self._lang_handlers[lang_id]
-        self._instances.pop(handler_cls, None)
+        return handler
