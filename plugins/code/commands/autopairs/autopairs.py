@@ -10,88 +10,86 @@ class Autopairs:
     def __init__(self):
         ...
 
-    def handle_word_wrap(self, buffer, char_str: str):
+    def handle_word_wrap(self, buffer, char_str: str) -> bool:
         wrap_block = self.get_wrap_block(char_str)
-        if not wrap_block: return
+        if not wrap_block: return False
 
-        selection = buffer.get_selection_bounds()
-        if not selection:
-            self.insert_pair(buffer, char_str, wrap_block)
-            return True
-
-        self.wrap_selection(buffer, char_str, wrap_block, selection)
+        self.wrap(buffer, wrap_block)
 
         return True
 
-    def insert_pair(
-        self, buffer, char_str: str, wrap_block: tuple
-    ):
+    def wrap(self, buffer, wrap_block: tuple):
         buffer.begin_user_action()
+        try:
+            if buffer.is_multi_insert:
+                self._wrap_multi(buffer, wrap_block)
+            else:
+                self._wrap_between(
+                    buffer,
+                    buffer.get_insert(),
+                    buffer.get_selection_bound(),
+                    buffer.get_has_selection(),
+                    wrap_block
+                )
+        finally:
+            buffer.end_user_action()
 
-        left_block, right_block = wrap_block
-        insert_mark = buffer.get_insert()
+    def _wrap_multi(self, buffer, wrap_block: tuple):
+        buffer.clear_insert_mark_highlights()
 
-        insert_itr = buffer.get_iter_at_mark(insert_mark)
-        buffer.insert(insert_itr, f"{left_block}{right_block}")
-        insert_itr = buffer.get_iter_at_mark( insert_mark )
-        insert_itr.backward_char()
-
-        buffer.place_cursor(insert_itr)
-
-        buffer.end_user_action()
-
-    def wrap_selection(
-        self, buffer, char_str: str, wrap_block: tuple, selection
-    ):
-        left_block, \
-        right_block = wrap_block
-        start_itr,  \
-        end_itr     = selection
-        data        = buffer.get_text(
-            start_itr, end_itr, include_hidden_chars = False
+        # Document order, not leader first, so that touching
+        # selections don't swallow each other's brackets.
+        insert_marks = sorted(
+            buffer.get_full_marks_collection(),
+            key = lambda _mark: min(
+                self._get_offsets(buffer, _mark.start, _mark.end)
+            )
         )
-        start_mark  = buffer.create_mark("startclose", start_itr, False)
-        end_mark    = buffer.create_mark("endclose", end_itr, True)
 
-        buffer.begin_user_action()
+        for insert_mark in insert_marks:
+            self._wrap_between(
+                buffer,
+                insert_mark.start,
+                insert_mark.end,
+                insert_mark.is_selection,
+                wrap_block
+            )
 
-        buffer.insert(start_itr, left_block)
-        end_itr = buffer.get_iter_at_mark(end_mark)
-        buffer.insert(end_itr, right_block)
+        for insert_mark in insert_marks:
+            insert_mark.refresh_iters(buffer)
+            insert_mark.highlight_region(buffer)
 
-        start = buffer.get_iter_at_mark(start_mark)
-        end   = buffer.get_iter_at_mark(end_mark)
+    def _wrap_between(
+        self, buffer, start_mark, end_mark, is_selection: bool, wrap_block: tuple
+    ):
+        left_block, right_block = wrap_block
+        start, end = sorted( self._get_offsets(buffer, start_mark, end_mark) )
+        if not is_selection:
+            end = start
 
-        buffer.select_range(start, end)
-        buffer.delete_mark_by_name("startclose")
-        buffer.delete_mark_by_name("endclose")
+        buffer.insert(buffer.get_iter_at_offset(end), right_block)
+        buffer.insert(buffer.get_iter_at_offset(start), left_block)
 
-        buffer.end_user_action()
+        # Cursor ends up inside the pair; a selection stays on the inner text
+        shift = len(left_block)
+        buffer.move_mark(start_mark, buffer.get_iter_at_offset(start + shift))
+        buffer.move_mark(end_mark, buffer.get_iter_at_offset(end + shift))
+
+    def _get_offsets(self, buffer, start_mark, end_mark) -> tuple:
+        return (
+            buffer.get_iter_at_mark(start_mark).get_offset(),
+            buffer.get_iter_at_mark(end_mark).get_offset()
+        )
 
     def get_wrap_block(self, char_str) -> tuple:
-        left_block  = ""
-        right_block = ""
-
         match char_str:
             case "(" | ")":
-                left_block  = "("
-                right_block = ")"
+                return "(", ")"
             case "[" | "]":
-                left_block  = "["
-                right_block = "]"
+                return "[", "]"
             case "{" | "}":
-                left_block  = "{"
-                right_block = "}"
-            case '"':
-                left_block  = '"'
-                right_block = '"'
-            case "'":
-                left_block  = "'"
-                right_block = "'"
-            case "`":
-                left_block  = "`"
-                right_block = "`"
+                return "{", "}"
+            case '"' | "'" | "`":
+                return char_str, char_str
             case _:
                 return ()
-
-        return left_block, right_block

@@ -24,6 +24,8 @@ class InsertMarkerManagerMixin:
             self.end_user_action()
 
     def get_wrapped_leader_mark(self) -> InsertMark:
+        if not self.is_multi_insert: return
+
         leader_mark = getattr(self, "_leader_mark", None)
 
         if not leader_mark:

@@ -55,6 +55,10 @@ class Plugin(PluginCode):
         event = Event_Factory.create_event("get_source_views")
         self.emit_to("source_views", event)
 
+        if not event.response:
+            self.load()
+            return
+
         for view in event.response:
             setup_gutter(view)
 
