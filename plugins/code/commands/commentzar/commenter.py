@@ -22,8 +22,9 @@ class Commenter(CodeCommentTagsMixin):
         start_tag += " "
         end_tag    = end_tag or ""
 
-        buffer.begin_user_action()
         try:
+            buffer.begin_user_action()
+
             if buffer.is_multi_insert:
                 self._toggle_multi(buffer, start_tag, end_tag)
             else:

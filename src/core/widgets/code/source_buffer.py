@@ -49,6 +49,22 @@ class SourceBuffer(GtkSource.Buffer, InsertMarkerManagerMixin):
     def _unblock_handler(self, name: str):
         self.handler_unblock(self._handler_ids[name])
 
+    def _create_tags(self):
+        # TODO: make configurable
+        self.insert_marker_highlight_key = "insert-marker-highlight"
+        self.create_tag(
+            self.insert_marker_highlight_key,
+            background = "rgba(111, 168, 220, 0.64)",
+            foreground = "#ffffff"
+        )
+
+        self.search_highlight_key = "search-highlight"
+        self.create_tag(
+            self.search_highlight_key,
+            background = "yellow",
+            foreground = "black"
+        )
+
     def set_signals(
         self,
         _changed,
@@ -70,28 +86,22 @@ class SourceBuffer(GtkSource.Buffer, InsertMarkerManagerMixin):
             "delete_range":      self.connect("delete-range",      _delete_range)
         }
 
-    def _create_tags(self):
-        # TODO: make configurable
-        self.insert_marker_highlight_key = "insert-marker-highlight"
-        self.create_tag(
-            self.insert_marker_highlight_key,
-            background = "rgba(111, 168, 220, 0.64)",
-            foreground = "#ffffff"
-        )
-
-        self.search_highlight_key = "search-highlight"
-        self.create_tag(
-            self.search_highlight_key,
-            background = "yellow",
-            foreground = "black"
-        )
-
     def set_is_multi_insert(self, is_multi_insert: bool):
         self.is_multi_insert = is_multi_insert
 
         if not self.is_multi_insert:
             self.clear_insert_marks()
             self._leader_mark = None
+
+    def buffer_action_as_user(self, method: str, *args, **kwargs):
+        try:
+            self.begin_user_action()
+
+            return getattr(self, method)(*args, **kwargs)
+        except Exception as e:
+            logger.error(e)
+        finally:
+            self.end_user_action()
 
     def block_changed_signal(self):
         self._block_handler("changed")

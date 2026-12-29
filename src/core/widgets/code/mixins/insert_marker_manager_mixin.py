@@ -13,16 +13,6 @@ from libs.dto.code.insert_mark_action import InsertMarkAction
 
 class InsertMarkerManagerMixin:
 
-    def buffer_action_as_user(self, method: str, *args, **kwargs):
-        try:
-            self.begin_user_action()
-
-            return getattr(self, method)(*args, **kwargs)
-        except Exception as e:
-            logger.error(e)
-        finally:
-            self.end_user_action()
-
     def get_wrapped_leader_mark(self) -> InsertMark:
         if not self.is_multi_insert: return
 

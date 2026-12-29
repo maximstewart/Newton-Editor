@@ -19,8 +19,9 @@ class Autopairs:
         return True
 
     def wrap(self, buffer, wrap_block: tuple):
-        buffer.begin_user_action()
         try:
+            buffer.begin_user_action()
+
             if buffer.is_multi_insert:
                 self._wrap_multi(buffer, wrap_block)
             else:
