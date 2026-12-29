@@ -1,48 +1,55 @@
 # Python imports
 
 # Lib imports
+import gi
+
+from gi.repository import GLib
 
 # Application imports
+from ..dto import ClientConfig
 from ..lsp.client.lsp_client import LSPClient
 
 from .session import Session
 
 
 
+APP_CLOSE_TIMEOUT: int = 3000
+
+
+
 class SessionManager:
     """ Creates, looks up, and closes sessions by language. """
 
-    def __init__(self, on_response: callable, on_closed: callable):
+    def __init__(self):
         super(SessionManager, self).__init__()
 
-        self._on_response: callable        = on_response
-        self._on_closed: callable          = on_closed
+        self._on_response: callable        = None
+        self._on_closed: callable          = None
         self._sessions: dict[str, Session] = {}
 
 
-    def create(
-        self,
-        lang_id: str,
-        workspace_path: str,
-        init_opts: dict,
-        address: str,
-        port: int
-    ) -> Session:
-        if lang_id in self._sessions:
-            logger.info(f"LSP client for '{lang_id}' already exists...")
+    def _setup_signals(self, session: Session):
+        session.set_callbacks(self._on_response, self._handle_closed)
+
+    def set_callbacks(self, on_response: callable, on_closed: callable):
+        self._on_response = on_response
+        self._on_closed   = on_closed
+
+    def create(self, config: ClientConfig) -> Session:
+        if config.lang_id in self._sessions:
+            logger.info(f"LSP client for '{config.lang_id}' already exists...")
             return None
 
         client = LSPClient()
-        client.set_socket(f"ws://{address}:{port}/{lang_id}?workspace={workspace_path}")
-        client.set_language(lang_id)
-        client.set_workspace_path(workspace_path)
-        client.set_init_opts(init_opts)
+        client.set_socket( config.get_socket() )
+        client.set_language(config.lang_id)
+        client.set_workspace_path(config.workspace_path)
+        client.set_init_opts(config.init_opts)
 
-        session                 = Session(lang_id, client)
-        session.on_response     = self._on_response
-        session.on_closed       = self._handle_closed
-        self._sessions[lang_id] = session
+        session                        = Session(config.lang_id, client)
+        self._sessions[config.lang_id] = session
 
+        self._setup_signals(session)
         session.start()
 
         return session
@@ -62,6 +69,29 @@ class SessionManager:
     def close_all(self):
         for session in self.get_all():
             session.close()
+
+    def close_all_and_wait(self):
+        """
+            For when the app is closing. Runs the main loop, as responses arrive
+            through it, until every server has answered or time runs out.
+        """
+        self.close_all()
+        if not self._sessions: return
+
+        context    = GLib.MainContext.default()
+        timeout_id = GLib.timeout_add(APP_CLOSE_TIMEOUT, self._terminate_all)
+
+        while self._sessions:
+            context.iteration(True)
+
+        if context.find_source_by_id(timeout_id):
+            GLib.source_remove(timeout_id)
+
+    def _terminate_all(self) -> bool:
+        for session in self.get_all():
+            session.terminate()
+
+        return False
 
     def _handle_closed(self, session: Session):
         self._sessions.pop(session.lang_id, None)

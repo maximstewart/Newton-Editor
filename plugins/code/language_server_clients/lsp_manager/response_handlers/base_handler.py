@@ -27,4 +27,4 @@ class BaseHandler:
         return self.context.emit_to
 
     def handle(self, method: str, response, controller):
-        pass
+        ...

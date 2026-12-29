@@ -6,13 +6,14 @@
 from libs.controllers.controller_base import ControllerBase
 from libs.event_factory import Event_Factory, Code_Event_Types
 
+from .dto import ClientConfig, PositionQuery
 from .events import RegisterLspClientEvent, UnregisterLspClientEvent
 from .lsp.config import get_file_uri
 from .lsp.dto.code.lsp.lsp_message_structs import \
-    LSPResponseRequest, LSPResponseNotification
+    LSPResponseRequest, LSPResponseNotification, LSPIDResponseNotification
 from .response_handlers import ResponseRegistry
 from .session import Session, SessionManager
-from .ui import Dialog
+from .ui import Dialog, LocationsDialog
 
 
 
@@ -26,16 +27,23 @@ class LSPManager(ControllerBase):
     def __init__(self, provider):
         super(LSPManager, self).__init__()
 
-        self.response_cache               = provider.response_cache
-        self.registry: ResponseRegistry   = ResponseRegistry(self.emit, self.emit_to, provider)
-        self.sessions: SessionManager     = SessionManager(self._on_response, self._on_closed)
-        self.dialog: Dialog               = Dialog()
+        self.response_cache             = provider.response_cache
+        self.dialog: Dialog             = Dialog()
+        self.locations: LocationsDialog = LocationsDialog()
+        self.sessions: SessionManager   = SessionManager()
+        self.registry: ResponseRegistry = ResponseRegistry(provider, self.locations)
 
-        self._active_buffer               = None
+        self._active_buffer             = None
+
+        self._setup_signals()
+
+
+    def _setup_signals(self):
+        self.sessions.set_callbacks(self._on_response, self._on_closed)
+        self.registry.set_event_hub(self.emit, self.emit_to)
 
         self.dialog.form.connect("create-client", self._on_create_client)
         self.dialog.form.connect("close-client", self._on_close_client)
-
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
         if isinstance(event, RegisterLspClientEvent):
@@ -45,6 +53,8 @@ class LSPManager(ControllerBase):
             self.sessions.close(event.lang_id)
             self.registry.unregister_handler(event.lang_id)
             self.dialog.form.remove_client_listing(event.lang_id)
+        elif isinstance(event, Code_Event_Types.ShuttingDownEvent):
+            self.sessions.close_all_and_wait()
         elif isinstance(event, Code_Event_Types.FocusedViewEvent):
             self._set_active_buffer( event.view.get_buffer() )
         elif isinstance(event, Code_Event_Types.SetActiveFileEvent):
@@ -102,14 +112,14 @@ class LSPManager(ControllerBase):
             logger.error(f"Invalid JSON for '{lang_id}': {e}")
             return
 
-        session = self.sessions.create(
-            lang_id,
-            form.get_workspace_path(),
-            init_opts,
-            form.get_address(),
-            form.get_port()
+        config = ClientConfig(
+            lang_id        = lang_id,
+            workspace_path = form.get_workspace_path(),
+            init_opts      = init_opts,
+            address        = form.get_address(),
+            port           = form.get_port()
         )
-        if not session: return
+        if not self.sessions.create(config): return
 
         form.set_client_active(lang_id, True)
 
@@ -127,7 +137,10 @@ class LSPManager(ControllerBase):
             handler.handle(response.method, response.params, session.client)
             return
 
-        # Note: Requests made by the server are not supported by the client.
+        if isinstance(response, LSPIDResponseNotification):
+            self._handle_server_request(session, response)
+            return
+
         if not isinstance(response, LSPResponseRequest): return
 
         method = session.client.get_event_by_id(response.id)
@@ -137,8 +150,16 @@ class LSPManager(ControllerBase):
         handler.handle(method, response.result, session.client)
 
         if method == "initialize":
+            session.capabilities = (response.result or {}).get("capabilities") or {}
             session.set_ready()
             self._open_loaded_files(session)
+
+    def _handle_server_request(self, session: Session, request: LSPIDResponseNotification):
+        # Note: The client can't reply to the server, so only take note of what it offers.
+        if not request.method == "client/registerCapability": return
+
+        for registration in request.params.get("registrations", []):
+            session.registered.add( registration.get("method") )
 
     def _is_completion_wanted(self, session: Session) -> bool:
         uri = session.documents.completion_uri
@@ -151,15 +172,28 @@ class LSPManager(ControllerBase):
         for file in event.response or []:
             session.documents.open(file)
 
-    def request(self, method: str, file, line: int, column: int):
-        session = self.sessions.get(file.ftype)
+    def request(self, query: PositionQuery):
+        lang_id = query.file.ftype
+        session = self.sessions.get(lang_id)
         if not session or not session.is_ready():
-            logger.debug(f"No ready LSP client for '{file.ftype}', skipping '{method}'...")
+            logger.debug(f"No ready LSP client for '{lang_id}', skipping '{query.method}'...")
             return
 
-        session.documents.request(method, file, line, column)
+        if query.feature and not session.supports(query.feature):
+            self.locations.show_message(
+                f"The '{lang_id}' language server doesn't support finding {query.feature.name}..."
+            )
+            return
+
+        session.documents.request(query)
+
+    def map_parent(self, parent):
+        self.dialog.map_parent(parent)
+        self.locations.map_parent(parent)
 
     def tear_down(self):
         self.sessions.close_all()
-        self.dialog.unmap_parent()
-        self.dialog.destroy()
+
+        for dialog in [self.dialog, self.locations]:
+            dialog.unmap_parent()
+            dialog.destroy()

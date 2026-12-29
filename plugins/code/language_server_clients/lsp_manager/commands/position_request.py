@@ -3,15 +3,17 @@
 # Lib imports
 
 # Application imports
+from ..dto import Feature, PositionQuery
 
 
 
 class PositionRequest:
     """ Base for commands that ask the server about what is under the cursor. """
 
-    name: str    = ""
-    binding: str = ""
-    method: str  = ""
+    name: str        = ""
+    binding: str     = ""
+    method: str      = ""
+    feature: Feature = None
 
     def __init__(self, lsp_manager):
         super(PositionRequest, self).__init__()
@@ -29,7 +31,13 @@ class PositionRequest:
         itr    = buffer.get_iter_at_mark( buffer.get_insert() )
 
         self.lsp_manager.request(
-            self.method, file, itr.get_line(), itr.get_line_offset()
+            PositionQuery(
+                method  = self.method,
+                file    = file,
+                line    = itr.get_line(),
+                column  = itr.get_line_offset(),
+                feature = self.feature
+            )
         )
 
 
@@ -42,13 +50,23 @@ class Definition(PositionRequest):
 
 
 class References(PositionRequest):
-    name: str    = "lsp_references"
-    binding: str = "<Control>i"
-    method: str  = "_lsp_references"
+    name: str        = "lsp_references"
+    binding: str     = "<Control>i"
+    method: str      = "_lsp_references"
+    feature: Feature = Feature(
+        name       = "references",
+        capability = "referencesProvider",
+        method     = "textDocument/references"
+    )
 
 
 
 class Implementation(PositionRequest):
-    name: str    = "lsp_implementation"
-    binding: str = "<Shift><Control>i"
-    method: str  = "_lsp_implementation"
+    name: str        = "lsp_implementation"
+    binding: str     = "<Shift><Control>i"
+    method: str      = "_lsp_implementation"
+    feature: Feature = Feature(
+        name       = "implementations",
+        capability = "implementationProvider",
+        method     = "textDocument/implementation"
+    )

@@ -6,6 +6,7 @@ import gi
 from gi.repository import GLib
 
 # Application imports
+from ..dto import PositionQuery
 from ..lsp.config import get_file_uri
 
 
@@ -100,14 +101,14 @@ class DocumentSync:
             "text": document.text
         })
 
-    def request(self, method: str, file, line: int, column: int) -> bool:
-        document = self._documents.get(file)
+    def request(self, query: PositionQuery) -> bool:
+        document = self._documents.get(query.file)
         if not document: return False
 
         self.cancel_completion()
         self.flush()
 
-        return self._send_position(method, document, line, column)
+        return self._send_position(document, query)
 
     def flush(self):
         for file in list(self._documents):
@@ -165,20 +166,24 @@ class DocumentSync:
 
         self.completion_uri = document.uri
         self._send_position(
-            "_lsp_completion", document, itr.get_line(), itr.get_line_offset()
+            document,
+            PositionQuery(
+                method = "_lsp_completion",
+                file   = file,
+                line   = itr.get_line(),
+                column = itr.get_line_offset()
+            )
         )
 
         return False
 
-    def _send_position(
-        self, method: str, document: Document, line: int, column: int
-    ) -> bool:
-        return self.session.send(method, {
+    def _send_position(self, document: Document, query: PositionQuery) -> bool:
+        return self.session.send(query.method, {
             "uri":         document.uri,
             "language_id": self.session.lang_id,
             "version":     self.session.client.doc_vers.get(document.uri, 0),
-            "line":        line,
-            "column":      column
+            "line":        query.line,
+            "column":      query.column
         })
 
     def _clear_timeout(self):

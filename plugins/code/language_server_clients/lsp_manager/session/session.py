@@ -7,6 +7,7 @@ import gi
 from gi.repository import GLib
 
 # Application imports
+from ..dto import Feature
 from ..lsp.client.lsp_client import LSPClient
 from ..lsp.config import get_lsp_connect_timout
 from ..lsp.dto.code.lsp.lsp_message_structs import LSPResponseRequest
@@ -41,23 +42,36 @@ class Session:
         self.state: SessionState     = SessionState.CONNECTING
         self.documents: DocumentSync = DocumentSync(self)
 
+        self.capabilities: dict      = {}
+        self.registered: set[str]    = set()
+
+        self._on_response: callable  = None
+        self._on_closed: callable    = None
         self._timeout_id: int        = None
 
+        self._setup_signals()
 
-    def on_response(self, session, response):
-        """ Set by the owner to get responses the session doesn't handle itself. """
-        ...
 
-    def on_closed(self, session):
-        """ Set by the owner to know when the session is done. """
-        ...
+    def _setup_signals(self):
+        self.client.handle_lsp_response = self._handle_response
+
+    def set_callbacks(self, on_response: callable, on_closed: callable):
+        """
+            on_response: Gets responses the session doesn't handle itself.
+            on_closed:   Called once the session is done.
+        """
+        self._on_response = on_response
+        self._on_closed   = on_closed
 
     def is_ready(self) -> bool:
         return self.state == SessionState.READY
 
+    def supports(self, feature: Feature) -> bool:
+        """ Servers either list what they can do up front or register it later. """
+        return bool( self.capabilities.get(feature.capability) ) \
+            or feature.method in self.registered
+
     def start(self):
-        # Note: Must be set before starting as the server may respond right away.
-        self.client.handle_lsp_response = self._handle_response
         self.client.start_client()
         self._await_connection()
 
@@ -88,6 +102,13 @@ class Session:
             return
 
         self._set_timeout(SHUTDOWN_TIMEOUT, self._on_shutdown_timeout)
+
+    def terminate(self):
+        """ Ends a closing session without waiting on the server any longer. """
+        if not self.state == SessionState.CLOSING: return
+
+        self._call("send_exit_notification")
+        self._finish()
 
     def _call(self, method: str, *args) -> bool:
         try:
@@ -126,12 +147,11 @@ class Session:
 
         if self.state == SessionState.CLOSING:
             if self._is_shutdown_response(response):
-                self._call("send_exit_notification")
-                self._finish()
+                self.terminate()
 
             return False
 
-        self.on_response(self, response)
+        self._on_response(self, response)
 
         return False
 
@@ -145,6 +165,7 @@ class Session:
 
         # Note: Also sent on reconnect, where the server has forgotten everything.
         self.documents.reset()
+        self.registered.clear()
         self.state = SessionState.INITIALIZING
         self._set_timeout(INITIALIZE_TIMEOUT, self._on_initialize_timeout)
         self._call("send_initialize_message")
@@ -160,7 +181,7 @@ class Session:
         if method == "initialize":
             self.close()
         elif method == "shutdown":
-            self._finish()
+            self.terminate()
 
     def _is_shutdown_response(self, response) -> bool:
         if not isinstance(response, LSPResponseRequest): return False
@@ -190,7 +211,7 @@ class Session:
 
     def _on_shutdown_timeout(self) -> bool:
         self._timeout_id = None
-        self._finish()
+        self.terminate()
 
         return False
 
@@ -202,7 +223,7 @@ class Session:
         self.state = SessionState.CLOSED
 
         self._stop_client()
-        self.on_closed(self)
+        self._on_closed(self)
 
     @daemon_threaded
     def _stop_client(self):

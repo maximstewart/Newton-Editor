@@ -35,6 +35,7 @@ class Window(Gtk.ApplicationWindow):
 
         self._status_icon = None
         self._controller  = None
+        self._is_stopping = False
 
         self.guake_key    = settings_manager.get_guake_key()
         self.hidefunc     = None
@@ -192,6 +193,10 @@ class Window(Gtk.ApplicationWindow):
         Gtk.main()
 
     def stop(self, widget = None, eve = None):
+        if self._is_stopping: return True
+
+        self._is_stopping = True
+
         event_system.emit("shutting-down")
 
         size = self.get_size()

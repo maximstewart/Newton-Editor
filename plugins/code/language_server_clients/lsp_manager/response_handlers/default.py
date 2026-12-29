@@ -1,5 +1,6 @@
 # Python imports
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 # Lib imports
 import gi
@@ -26,9 +27,9 @@ class DefaultHandler(BaseHandler):
             case "textDocument/definition":
                 self._handle_definition(response, controller)
             case "textDocument/references":
-                ...
+                self._handle_locations("References", response, controller)
             case "textDocument/implementation":
-                ...
+                self._handle_locations("Implementations", response, controller)
             case "textDocument/publishDiagnostics":
                 ...
 
@@ -67,15 +68,90 @@ class DefaultHandler(BaseHandler):
         }
 
     def _handle_definition(self, response: dict | list, controller):
-        if not response: return
+        locations = self._to_locations(response)
+        if not locations: return
 
-        # Note: Servers may send a Location, a list of them, or a list of LocationLinks.
-        location = response if isinstance(response, dict) else response[0]
-        uri      = location.get("uri") or location.get("targetUri")
-        range    = location.get("range") or location.get("targetSelectionRange")
+        self._prompt_goto_request(locations[0]["uri"], locations[0]["range"])
 
-        if not uri or not range: return
-        self._prompt_goto_request(uri, range)
+    def _handle_locations(self, title: str, response: dict | list, controller):
+        locations = self._to_locations(response)
+
+        # Note: Goes through the definition handling so that languages which
+        #       override it for special uris (Java) get that here too.
+        def goto(location: dict):
+            self._handle_definition([ location ], controller)
+
+        if not locations:
+            self.context.locations_ui.show_message(f"No {title.lower()} found...")
+            return
+
+        if len(locations) == 1:
+            goto(locations[0])
+            return
+
+        locations.sort(
+            key = lambda location: (location["uri"], location["range"]["start"]["line"])
+        )
+
+        self.context.locations_ui.show_locations(
+            title, self._to_rows(locations, controller._workspace_path), goto
+        )
+
+    def _to_locations(self, response: dict | list) -> list[dict]:
+        """ Servers may send a Location, a list of them, or a list of LocationLinks. """
+        if not response: return []
+
+        items     = [ response ] if isinstance(response, dict) else response
+        locations = [
+            {
+                "uri":   item.get("uri") or item.get("targetUri"),
+                "range": item.get("range") or item.get("targetSelectionRange")
+            } for item in items
+        ]
+
+        return [ item for item in locations if item["uri"] and item["range"] ]
+
+    def _to_rows(self, locations: list[dict], workspace_path: str) -> list[tuple]:
+        rows  = []
+        lines = {}
+
+        for location in locations:
+            uri  = location["uri"]
+            line = location["range"]["start"]["line"]
+
+            if not uri in lines:
+                lines[uri] = self._get_lines(uri)
+
+            preview = lines[uri][line].strip() if line < len(lines[uri]) else ""
+            rows.append(
+                (f"{self._get_label(uri, workspace_path)}:{line + 1}", preview, location)
+            )
+
+        return rows
+
+    def _get_label(self, uri: str, workspace_path: str) -> str:
+        fpath = Gio.File.new_for_uri(uri).get_path()
+        if not fpath: return unquote( urlparse(uri).path )
+
+        try:
+            return str( Path(fpath).relative_to( Path(workspace_path).resolve() ) )
+        except ValueError:
+            return fpath
+
+    def _get_lines(self, uri: str) -> list[str]:
+        """ Prefers an open file's buffer as it may have unsaved changes. """
+        file = self._get_loaded_file(uri)
+        if file:
+            return file.buffer.get_text(*file.buffer.get_bounds(), True).split("\n")
+
+        fpath = Gio.File.new_for_uri(uri).get_path()
+        if not fpath: return []
+
+        try:
+            return Path(fpath).read_text(encoding = "UTF-8", errors = "replace").split("\n")
+        except OSError as e:
+            logger.debug(f"Couldn't read '{fpath}' for preview: {repr(e)}")
+            return []
 
     def _get_active_view(self):
         event = Event_Factory.create_event("get_active_view")
@@ -99,7 +175,15 @@ class DefaultHandler(BaseHandler):
         view = self._get_active_view()
         if not view: return
 
-        file = self._get_loaded_file(uri)
+        file  = self._get_loaded_file(uri)
+        fpath = Gio.File.new_for_uri(uri).get_path()
+        if not file and not (fpath and Path(fpath).is_file()):
+            # Note: A server in a container can point to files only it has.
+            self.context.locations_ui.show_message(
+                f"File isn't available on this machine: {fpath or uri}"
+            )
+            return
+
         if not file:
             view._on_uri_data_received( [uri] )
         elif not file.buffer == view.get_buffer():

@@ -11,16 +11,21 @@ from .default import DefaultHandler
 class ResponseRegistry:
     """ Maps languages to handlers and is the 'context' handlers emit through. """
 
-    def __init__(self, emit: callable, emit_to: callable, provider):
+    def __init__(self, provider, locations_ui):
         super(ResponseRegistry, self).__init__()
 
-        self.emit: callable       = emit
-        self.emit_to: callable    = emit_to
+        self.emit: callable       = None
+        self.emit_to: callable    = None
         self._provider            = provider
+        self.locations_ui         = locations_ui
 
         self._instances: dict     = {}
         self._lang_handlers: dict = {}
 
+
+    def set_event_hub(self, emit: callable, emit_to: callable):
+        self.emit    = emit
+        self.emit_to = emit_to
 
     def register_handler(self, lang_id: str, handler_cls: type[BaseHandler]):
         self._instances.pop(lang_id, None)

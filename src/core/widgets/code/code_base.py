@@ -8,6 +8,7 @@ from gi.repository import GLib
 from plugins import plugins_controller
 
 from libs.controllers.controller_manager import ControllerManager
+from libs.event_factory import Event_Factory
 
 from .controllers.files_controller import FilesController
 from .controllers.commands_controller import CommandsController
@@ -27,6 +28,7 @@ class CodeBase:
 
 
     def _subscribe_to_events(self):
+        event_system.subscribe("shutting-down", self._shutting_down)
         event_system.subscribe("handle-file", self._load_ipc_file)
         event_system.subscribe("handle-files", self._load_ipc_files)
         event_system.subscribe("get-current-buffer-pipe", self._get_current_buffer_pipe)
@@ -56,6 +58,15 @@ class CodeBase:
 
     def first_map_load(self):
         self.controller_manager["source_views"].first_map_load()
+
+    def _shutting_down(self):
+        event = Event_Factory.create_event("shutting_down")
+
+        # Note: A failing listener must not keep the app from closing.
+        try:
+            self.controller_manager.message(event)
+        except Exception as e:
+            logger.error(f"Shutting down listener failed: {repr(e)}")
 
     def _load_ipc_file(self, fpath: str):
         active_view = self.controller_manager["source_views"].signal_mapper.active_view

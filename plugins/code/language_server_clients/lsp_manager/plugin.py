@@ -36,7 +36,7 @@ class Plugin(PluginCode):
         try:
             self.register_controller("lsp_manager", lsp_manager)
         except ControllerManagerException as e:
-            logger.error(f"LSP Manager V2: Is another LSP Manager loaded? Not loading... {e}")
+            logger.error(f"LSP Manager: Is another LSP Manager loaded? Not loading... {e}")
             lsp_manager.tear_down()
             LSPManager.destroy()
             return
@@ -94,7 +94,7 @@ class Plugin(PluginCode):
         self.emit_to("completion", event)
 
     def _load_dialog(self):
-        self.lsp_manager.dialog.map_parent( self.request_ui_element("main-window") )
+        self.lsp_manager.map_parent( self.request_ui_element("main-window") )
 
         event = Event_Factory.create_event(
             "create_source_view",

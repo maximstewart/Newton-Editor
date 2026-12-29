@@ -4,6 +4,7 @@
 
 
 from .code_event import CodeEvent
+from .shutting_down_event import ShuttingDownEvent
 from .toggle_plugins_ui_event import TogglePluginsUiEvent
 from .create_source_view_event import CreateSourceViewEvent
 from .created_source_view_event import CreatedSourceViewEvent

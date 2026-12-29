@@ -34,8 +34,9 @@ class ClientForm(Gtk.Grid):
         self.source_view                     = None
 
         self._setup_styling()
-        self._load_widgets()
         self._setup_signals()
+        self._subscribe_to_events()
+        self._load_widgets()
 
         self.show_all()
         self._update_buttons()
@@ -44,6 +45,12 @@ class ClientForm(Gtk.Grid):
     def _setup_styling(self):
         self.set_column_spacing(15)
         self.set_row_spacing(15)
+
+    def _setup_signals(self):
+        ...
+
+    def _subscribe_to_events(self):
+        ...
 
     def _load_widgets(self):
         self.path_entry = Gtk.SearchEntry()
@@ -94,7 +101,9 @@ class ClientForm(Gtk.Grid):
         self.attach(child = self.port_bttn,     left = 2, top = 1, width = 2, height = 1)
         self.attach(child = bttn_box,           left = 4, top = 1, width = 3, height = 1)
 
-    def _setup_signals(self):
+        self._setup_widget_signals()
+
+    def _setup_widget_signals(self):
         self.path_entry.connect("changed", self._on_path_changed)
         self.path_bttn.connect("file-set", self._on_file_set)
         self.combo_box.connect("changed", self._on_combo_changed)
