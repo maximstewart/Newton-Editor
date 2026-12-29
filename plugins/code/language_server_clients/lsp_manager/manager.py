@@ -6,6 +6,7 @@
 from libs.controllers.controller_base import ControllerBase
 from libs.event_factory import Event_Factory, Code_Event_Types
 
+from .diagnostics import Diagnostics
 from .dto import ClientConfig, PositionQuery
 from .events import RegisterLspClientEvent, UnregisterLspClientEvent
 from .lsp.config import get_file_uri
@@ -31,7 +32,10 @@ class LSPManager(ControllerBase):
         self.dialog: Dialog             = Dialog()
         self.locations: LocationsDialog = LocationsDialog()
         self.sessions: SessionManager   = SessionManager()
-        self.registry: ResponseRegistry = ResponseRegistry(provider, self.locations)
+        self.diagnostics: Diagnostics   = Diagnostics()
+        self.registry: ResponseRegistry = ResponseRegistry(
+            provider, self.locations, self.diagnostics
+        )
 
         self._active_buffer             = None
 
@@ -41,6 +45,7 @@ class LSPManager(ControllerBase):
     def _setup_signals(self):
         self.sessions.set_callbacks(self._on_response, self._on_closed)
         self.registry.set_event_hub(self.emit, self.emit_to)
+        self.diagnostics.set_event_hub(self.emit)
 
         self.dialog.form.connect("create-client", self._on_create_client)
         self.dialog.form.connect("close-client", self._on_close_client)
@@ -55,6 +60,8 @@ class LSPManager(ControllerBase):
             self.dialog.form.remove_client_listing(event.lang_id)
         elif isinstance(event, Code_Event_Types.ShuttingDownEvent):
             self.sessions.close_all_and_wait()
+        elif isinstance(event, Code_Event_Types.RequestDiagnosticsEvent):
+            self.diagnostics.resend()
         elif isinstance(event, Code_Event_Types.FocusedViewEvent):
             self._set_active_buffer( event.view.get_buffer() )
         elif isinstance(event, Code_Event_Types.SetActiveFileEvent):
@@ -127,6 +134,7 @@ class LSPManager(ControllerBase):
         self.sessions.close(lang_id)
 
     def _on_closed(self, session: Session):
+        self.diagnostics.clear(session.lang_id)
         self.response_cache.clear()
         self.dialog.form.set_client_active(session.lang_id, False)
 
@@ -150,6 +158,8 @@ class LSPManager(ControllerBase):
         handler.handle(method, response.result, session.client)
 
         if method == "initialize":
+            # Note: A restarted server reports anew.
+            self.diagnostics.clear(session.lang_id)
             session.capabilities = (response.result or {}).get("capabilities") or {}
             session.set_ready()
             self._open_loaded_files(session)
@@ -193,6 +203,7 @@ class LSPManager(ControllerBase):
 
     def tear_down(self):
         self.sessions.close_all()
+        self.diagnostics.clear_all()
 
         for dialog in [self.dialog, self.locations]:
             dialog.unmap_parent()

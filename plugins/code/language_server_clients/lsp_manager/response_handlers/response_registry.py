@@ -11,13 +11,14 @@ from .default import DefaultHandler
 class ResponseRegistry:
     """ Maps languages to handlers and is the 'context' handlers emit through. """
 
-    def __init__(self, provider, locations_ui):
+    def __init__(self, provider, locations_ui, diagnostics):
         super(ResponseRegistry, self).__init__()
 
         self.emit: callable       = None
         self.emit_to: callable    = None
         self._provider            = provider
         self.locations_ui         = locations_ui
+        self.diagnostics          = diagnostics
 
         self._instances: dict     = {}
         self._lang_handlers: dict = {}

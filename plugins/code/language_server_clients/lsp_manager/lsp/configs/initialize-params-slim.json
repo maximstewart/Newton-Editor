@@ -140,6 +140,9 @@
                     ]
                 }
             },
+            "publishDiagnostics": {
+                "relatedInformation": false
+            },
             "diagnostic": {
                 "dynamicRegistration": true,
                 "relatedDocumentSupport": false

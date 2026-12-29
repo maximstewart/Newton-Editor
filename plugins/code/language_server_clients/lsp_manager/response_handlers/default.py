@@ -31,7 +31,12 @@ class DefaultHandler(BaseHandler):
             case "textDocument/implementation":
                 self._handle_locations("Implementations", response, controller)
             case "textDocument/publishDiagnostics":
-                ...
+                self._handle_diagnostics(response, controller)
+
+    def _handle_diagnostics(self, params: dict, controller):
+        self.context.diagnostics.update(
+            controller._language, params["uri"], params.get("diagnostics") or []
+        )
 
     def _handle_completion(self, result: dict | list):
         items = result.get("items", []) if isinstance(result, dict) else result
