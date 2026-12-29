@@ -4,12 +4,14 @@
 import gi
 gi.require_version('Gtk', '3.0')
 
+from gi.repository import Gdk
 from gi.repository import GLib
 from gi.repository import Gtk
 from gi.repository import Pango
 
 # Application imports
 from .finding import Finding, SEVERITIES
+from .fixes_menu import FixesMenu
 
 
 
@@ -18,12 +20,16 @@ PANEL_HEIGHT: int = 220
 
 
 class PartagazPanel(Gtk.Box):
-    """ Lists findings, worst on top. Enter or double click goes to one. """
+    """
+        Lists findings, worst on top. Enter or double click goes to one.
+        Right click or the menu key lists fixes for one.
+    """
 
     def __init__(self):
         super(PartagazPanel, self).__init__()
 
         self._on_select: callable     = None
+        self._on_menu: callable       = None
         self._findings: list[Finding] = []
 
         self._setup_styling()
@@ -54,6 +60,7 @@ class PartagazPanel(Gtk.Box):
         # Severity, color, message, origin, location, tooltip, Finding
         self.store      = Gtk.ListStore(str, str, str, str, str, str, object)
         self.tree_view  = Gtk.TreeView(model = self.store)
+        self.fixes_menu = FixesMenu()
 
         self.title_lbl.set_xalign(0.0)
         self.title_lbl.set_ellipsize(Pango.EllipsizeMode.END)
@@ -64,6 +71,8 @@ class PartagazPanel(Gtk.Box):
         self.tree_view.append_column( self._create_column("Message", 2, True) )
         self.tree_view.append_column( self._create_column("Found By", 3) )
         self.tree_view.append_column( self._create_column("Location", 4) )
+
+        self.fixes_menu.attach_to_widget(self.tree_view, None)
 
         self.scroll_win.set_size_request(-1, PANEL_HEIGHT)
         self.scroll_win.add(self.tree_view)
@@ -82,6 +91,8 @@ class PartagazPanel(Gtk.Box):
     def _setup_widget_signals(self):
         self.hide_bttn.connect("clicked", lambda widget: self.hide())
         self.tree_view.connect("row-activated", self._on_row_activated)
+        self.tree_view.connect("button-press-event", self._on_button_press)
+        self.tree_view.connect("popup-menu", self._on_popup_menu)
 
     def _create_column(
         self, title: str, column_id: int, is_expanding: bool = False
@@ -103,8 +114,47 @@ class PartagazPanel(Gtk.Box):
     def _on_row_activated(self, tree_view, path: Gtk.TreePath, column):
         self._on_select( self.store[path][6] )
 
-    def set_callbacks(self, on_select: callable):
+    def _on_button_press(self, tree_view, eve) -> bool:
+        if not eve.triggers_context_menu(): return False
+
+        target = tree_view.get_path_at_pos( int(eve.x), int(eve.y) )
+        if not target: return False
+
+        tree_view.grab_focus()
+        tree_view.set_cursor(target[0], None, False)
+
+        x, y = tree_view.convert_bin_window_to_widget_coords( int(eve.x), int(eve.y) )
+        self._request_menu( self.store[ target[0] ][6], x, y )
+
+        return True
+
+    def _on_popup_menu(self, tree_view) -> bool:
+        finding = self._get_selected()
+        if not finding: return False
+
+        path, column = tree_view.get_cursor()
+        area         = tree_view.get_cell_area(path, column)
+        x, y         = tree_view.convert_bin_window_to_widget_coords(
+            area.x, area.y + area.height
+        )
+        self._request_menu(finding, x, y)
+
+        return True
+
+    def _request_menu(self, finding: Finding, x: int, y: int):
+        rect        = Gdk.Rectangle()
+        rect.x      = x
+        rect.y      = y
+        rect.width  = 1
+        rect.height = 1
+
+        self.show_message("Looking for fixes...")
+        self.fixes_menu.wait_for(finding, rect)
+        self._on_menu(finding)
+
+    def set_callbacks(self, on_select: callable, on_menu: callable):
         self._on_select = on_select
+        self._on_menu   = on_menu
 
     def toggle(self):
         self.hide() if self.is_visible() else self.show()
@@ -112,8 +162,11 @@ class PartagazPanel(Gtk.Box):
     def show_message(self, message: str):
         self.title_lbl.set_text(message)
 
+    def show_summary(self):
+        self.show_message( self._get_summary(self._findings) )
+
     def show_findings(self, findings: list[Finding]):
-        self.title_lbl.set_text( self._get_summary(findings) )
+        self.show_message( self._get_summary(findings) )
         if findings == self._findings: return
 
         selected       = self._get_selected()

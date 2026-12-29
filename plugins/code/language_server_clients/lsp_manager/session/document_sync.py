@@ -1,4 +1,5 @@
 # Python imports
+from urllib.parse import unquote
 
 # Lib imports
 import gi
@@ -109,6 +110,15 @@ class DocumentSync:
         self.flush()
 
         return self._send_position(document, query)
+
+    def get_uri(self, file) -> str:
+        document = self._documents.get(file)
+        return document.uri if document else ""
+
+    def get_file(self, uri: str):
+        # Note: Servers may not escape characters the same as us.
+        for file, document in self._documents.items():
+            if unquote(document.uri) == unquote(uri): return file
 
     def flush(self):
         for file in list(self._documents):

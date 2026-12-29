@@ -37,6 +37,9 @@ class Plugin(PluginCode):
         if isinstance(event, Code_Event_Types.UpdatedDiagnosticsEvent):
             self.findings.update(event.source, event.uri, event.diagnostics)
             self._queue_refresh()
+        elif isinstance(event, Code_Event_Types.ReceivedFixesEvent):
+            finding = Finding(event.source, event.uri, event.diagnostic)
+            self.panel.fixes_menu.show_fixes(finding, event.fixes, event.message)
 
     def load(self):
         self.panel   = PartagazPanel()
@@ -56,6 +59,7 @@ class Plugin(PluginCode):
             GLib.source_remove(self._timeout_id)
             self._timeout_id = None
 
+        self.panel.fixes_menu.tear_down()
         self.panel.destroy()
 
     def run(self):
@@ -64,7 +68,8 @@ class Plugin(PluginCode):
 
     def _setup_signals(self):
         self.navigator.set_event_hub(self.emit, self.emit_to)
-        self.panel.set_callbacks(self._on_select)
+        self.panel.set_callbacks(self._on_select, self._on_menu)
+        self.panel.fixes_menu.set_callbacks(self._on_apply, self.panel.show_summary)
 
     def _manage_command(self, action: str):
         event = Event_Factory.create_event(
@@ -92,8 +97,34 @@ class Plugin(PluginCode):
         return False
 
     def _on_select(self, finding: Finding):
-        if self.navigator.goto(finding): return
+        self._goto(finding)
+
+    def _on_menu(self, finding: Finding):
+        event = Event_Factory.create_event(
+            "request_fixes",
+            source     = finding.source,
+            uri        = finding.uri,
+            diagnostic = finding.diagnostic
+        )
+        self.emit(event)
+
+    def _on_apply(self, finding: Finding, fix: dict):
+        # Note: Opens the file if needed, and lets the user see what changes.
+        if not self._goto(finding): return
+
+        event = Event_Factory.create_event(
+            "apply_fix",
+            source = finding.source,
+            uri    = finding.uri,
+            fix    = fix
+        )
+        self.emit(event)
+
+    def _goto(self, finding: Finding) -> bool:
+        if self.navigator.goto(finding): return True
+
         self.panel.show_message(f"Couldn't open: {finding.fpath}")
+        return False
 
 
 

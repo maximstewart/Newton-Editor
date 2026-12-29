@@ -9,6 +9,7 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 from .diagnostics import Diagnostics
 from .dto import ClientConfig, PositionQuery
 from .events import RegisterLspClientEvent, UnregisterLspClientEvent
+from .fixes import Fixes
 from .lsp.config import get_file_uri
 from .lsp.dto.code.lsp.lsp_message_structs import \
     LSPResponseRequest, LSPResponseNotification, LSPIDResponseNotification
@@ -33,6 +34,7 @@ class LSPManager(ControllerBase):
         self.locations: LocationsDialog = LocationsDialog()
         self.sessions: SessionManager   = SessionManager()
         self.diagnostics: Diagnostics   = Diagnostics()
+        self.fixes: Fixes               = Fixes(self.locations)
         self.registry: ResponseRegistry = ResponseRegistry(
             provider, self.locations, self.diagnostics
         )
@@ -46,6 +48,7 @@ class LSPManager(ControllerBase):
         self.sessions.set_callbacks(self._on_response, self._on_closed)
         self.registry.set_event_hub(self.emit, self.emit_to)
         self.diagnostics.set_event_hub(self.emit)
+        self.fixes.set_event_hub(self.emit)
 
         self.dialog.form.connect("create-client", self._on_create_client)
         self.dialog.form.connect("close-client", self._on_close_client)
@@ -62,6 +65,12 @@ class LSPManager(ControllerBase):
             self.sessions.close_all_and_wait()
         elif isinstance(event, Code_Event_Types.RequestDiagnosticsEvent):
             self.diagnostics.resend()
+        elif isinstance(event, Code_Event_Types.RequestFixesEvent):
+            session = self.sessions.get(event.source)
+            if session: self.fixes.request(session, event)
+        elif isinstance(event, Code_Event_Types.ApplyFixEvent):
+            session = self.sessions.get(event.source)
+            if session: self.fixes.apply(session, event.fix)
         elif isinstance(event, Code_Event_Types.FocusedViewEvent):
             self._set_active_buffer( event.view.get_buffer() )
         elif isinstance(event, Code_Event_Types.SetActiveFileEvent):
@@ -153,6 +162,10 @@ class LSPManager(ControllerBase):
 
         method = session.client.get_event_by_id(response.id)
         if method == "textDocument/completion" and not self._is_completion_wanted(session):
+            return
+
+        if method in ["textDocument/codeAction", "codeAction/resolve"]:
+            self.fixes.handle_response(session, method, response)
             return
 
         handler.handle(method, response.result, session.client)

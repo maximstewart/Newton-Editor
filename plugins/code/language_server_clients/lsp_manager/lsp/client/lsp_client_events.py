@@ -163,6 +163,24 @@ class LSPClientEvents:
 
         self.send_request( method, params )
 
+    def _lsp_code_action(self, data: dict):
+        method = "textDocument/codeAction"
+        params = {
+            "textDocument": {
+                "uri": data["uri"]
+            },
+            "range": data["diagnostic"]["range"],
+            "context": {
+                "diagnostics": [ data["diagnostic"] ],
+                "only": [ "quickfix" ]
+            }
+        }
+
+        self.send_request( method, params )
+
+    def _lsp_resolve_code_action(self, code_action: dict):
+        self.send_request( "codeAction/resolve", code_action )
+
     def _lsp_java_class_file_contents(self, uri: str):
         method = "java/classFileContents"
         params = {

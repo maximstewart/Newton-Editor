@@ -9,6 +9,11 @@
     "rootPath": "repository_absolute_path",
     "rootUri": "pathlib.Path(repository_absolute_path).as_uri()",
     "capabilities": {
+        "workspace": {
+            "workspaceEdit": {
+                "documentChanges": true
+            }
+        },
         "textDocument": {
             "completion": {
                 "dynamicRegistration": true,
@@ -141,7 +146,26 @@
                 }
             },
             "publishDiagnostics": {
-                "relatedInformation": false
+                "relatedInformation": false,
+                "dataSupport": true
+            },
+            "codeAction": {
+                "codeActionLiteralSupport": {
+                    "codeActionKind": {
+                        "valueSet": [
+                            "",
+                            "quickfix"
+                        ]
+                    }
+                },
+                "isPreferredSupport": true,
+                "disabledSupport": true,
+                "dataSupport": true,
+                "resolveSupport": {
+                    "properties": [
+                        "edit"
+                    ]
+                }
             },
             "diagnostic": {
                 "dynamicRegistration": true,
