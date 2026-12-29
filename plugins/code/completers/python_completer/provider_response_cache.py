@@ -86,14 +86,11 @@ class ProviderResponseCache(ProviderResponseCacheBase):
                 column = None,
                 fuzzy  = False
             ):
-                {
+                yield {
                     "label": completion.name,
                     "text":  completion.name,
                     "info":  completion.docstring()
-                    "icon"   self.get_icon_for_type(completion.type)
                 }
-
-                yield comp_item
 
         for item in create_generator():
             response.append(item)

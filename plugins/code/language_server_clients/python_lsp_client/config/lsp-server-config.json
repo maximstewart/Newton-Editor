@@ -36,7 +36,7 @@
                     "enabled": false
                 },
                 "rope_autoimport": {
-                    "enabled": true
+                    "enabled": false
                 },
                 "rope_completion": {
                     "enabled": false,
