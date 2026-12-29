@@ -20,9 +20,18 @@ from .gutter_renderer import setup_gutter
 
 
 class Plugin(PluginCode):
+    def __init__(self):
+        super(Plugin, self).__init__()
+
+        self.view = None
+
+
     def _controller_message(self, event):
         if isinstance(event, Code_Event_Types.FocusedViewEvent):
             self.view = event.view
+
+            if not hasattr(self.view, "fold_renderer"):
+                setup_gutter(self.view)
 
             event = Event_Factory.create_event(
                 "get_file", buffer = self.view.get_buffer()
@@ -46,6 +55,7 @@ class Plugin(PluginCode):
 
             self.update_gutter(file, self.view)
         elif isinstance(event, Code_Event_Types.TextChangedEvent):
+            if not self.view: return
             if event.file.ftype not in FOLD_NODES: return
             if not hasattr(event.file, "ast"): return
 
@@ -55,23 +65,23 @@ class Plugin(PluginCode):
         event = Event_Factory.create_event("get_source_views")
         self.emit_to("source_views", event)
 
-        if not event.response:
-            self.load()
-            return
-
-        for view in event.response:
+        for view in event.response or []:
             setup_gutter(view)
 
     def unload(self):
         event = Event_Factory.create_event("get_source_views")
         self.emit_to("source_views", event)
 
-        for view in event.response:
+        for view in event.response or []:
+            if not hasattr(view, "fold_renderer"): continue
+
             view.fold_renderer.disconnect(view.fold_renderer.query_data_id)
             view.disconnect(view.collapse_click_id)
 
             gutter = view.get_gutter(Gtk.TextWindowType.LEFT)
             gutter.remove(view.fold_renderer)
+
+            del view.fold_renderer
 
     def run(self):
         ...

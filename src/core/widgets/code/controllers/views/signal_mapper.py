@@ -92,4 +92,4 @@ class SourceViewSignalMapper:
         return self.state_manager.handle_scroll_event(source_view, event)
 
     def _populate_popup(self, source_view: SourceView, menu):
-        return self.state_manager.handle_populate_popup(source_view, event, self.emit)
+        return self.state_manager.handle_populate_popup(source_view, menu, self.emit)
