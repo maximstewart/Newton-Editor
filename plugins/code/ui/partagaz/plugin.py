@@ -99,7 +99,7 @@ class Plugin(PluginCode):
 
 class Handler:
     def __init__(self, panel: PartagazPanel):
-        super(Toggle, self).__init__()
+        super(Handler, self).__init__()
 
         self.panel = panel
 
