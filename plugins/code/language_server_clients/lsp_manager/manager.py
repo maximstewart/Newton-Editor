@@ -18,6 +18,7 @@ from .lsp.dto.code.lsp.lsp_message_structs import \
 from .response_handlers import ResponseRegistry
 from .server_requests import ServerRequests
 from .session import Session, SessionManager
+from .symbols import Symbols
 from .ui import Dialog, LocationsDialog
 
 
@@ -53,6 +54,7 @@ class LSPManager(ControllerBase):
         self.sessions: SessionManager   = SessionManager()
         self.diagnostics: Diagnostics   = Diagnostics()
         self.fixes: Fixes               = Fixes(self.log)
+        self.symbols: Symbols           = Symbols(self.log)
         self.requests: ServerRequests   = ServerRequests(self.fixes)
         self.registry: ResponseRegistry = ResponseRegistry(
             provider, self.locations, self.diagnostics
@@ -70,6 +72,8 @@ class LSPManager(ControllerBase):
         self.registry.set_event_hub(self.emit, self.emit_to)
         self.diagnostics.set_event_hub(self.emit)
         self.fixes.set_event_hub(self.emit)
+        self.symbols.set_event_hub(self.emit)
+        self.symbols.set_callbacks(self._get_active, self._goto)
 
         self.dialog.form.connect("create-client", self._on_create_client)
         self.dialog.form.connect("close-client", self._on_close_client)
@@ -137,19 +141,31 @@ class LSPManager(ControllerBase):
         for session in self.sessions.get_all():
             session.documents.completion_uri = ""
 
-    def _get_active_uri(self) -> str:
+    def _get_active_file(self):
         event = Event_Factory.create_event("get_active_view")
         self.emit_to("source_views", event)
-        if not event.response: return ""
+        if not event.response: return
 
         event = Event_Factory.create_event(
             "get_file",
             buffer = event.response.get_buffer()
         )
         self.emit_to("files", event)
-        if not event.response: return ""
 
-        return get_file_uri(event.response.fpath)
+        return event.response
+
+    def _get_active_uri(self) -> str:
+        file = self._get_active_file()
+        return get_file_uri(file.fpath) if file else ""
+
+    def _get_active(self) -> tuple:
+        file = self._get_active_file()
+        return file, self.sessions.get(file.ftype) if file else None
+
+    def _goto(self, session: Session, location: dict):
+        # Note: Goes through the handler as languages can have special uris (Java).
+        handler = self.registry.get_handler(session.lang_id)
+        handler._handle_definition([ location ], session.client)
 
     def _on_create_client(self, form, lang_id: str):
         try:
@@ -175,6 +191,7 @@ class LSPManager(ControllerBase):
 
     def _on_closed(self, session: Session):
         self.diagnostics.clear(session.lang_id)
+        self.symbols.handle_closed(session)
         self.response_cache.clear()
         self.dialog.form.set_client_active(session.lang_id, False)
 
@@ -187,6 +204,10 @@ class LSPManager(ControllerBase):
     def _on_error(self, session: Session, method: str, message_id: int, reason: str):
         if method in FIX_METHODS:
             self.fixes.handle_error(session, method, message_id, reason)
+            return
+
+        if self.symbols.handles(method):
+            self.symbols.handle_error(session, method, message_id, reason)
             return
 
         self.log.error(session.lang_id, f"'{method}' failed: {reason}")
@@ -220,6 +241,10 @@ class LSPManager(ControllerBase):
 
         if method in FIX_METHODS:
             self.fixes.handle_response(session, method, response)
+            return
+
+        if self.symbols.handles(method):
+            self.symbols.handle_response(session, response)
             return
 
         handler.handle(method, response.result, session.client)

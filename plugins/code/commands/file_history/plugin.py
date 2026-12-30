@@ -1,4 +1,5 @@
 # Python imports
+from pathlib import Path
 
 # Lib imports
 
@@ -8,28 +9,24 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 from plugins.plugin_types import PluginCode
 
 from .closed_search import ClosedSearch
+from .file_history import FileHistory
 
-
-
-history: list     = []
-history_size: int = 30
 
 
 class Plugin(PluginCode):
     def __init__(self):
         super(Plugin, self).__init__()
 
-        self.closed_search: ClosedSearch = ClosedSearch(history)
+        self.history: FileHistory        = FileHistory()
+        self.closed_search: ClosedSearch = ClosedSearch(self.history)
+        self.command: Handler            = Handler(self.history)
 
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
         if isinstance(event, Code_Event_Types.RemovedFileEvent):
             if event.file.ftype == "buffer": return
 
-            if len(history) == history_size:
-                history.pop(0)
-
-            history.append(event.file.fpath)
+            self.history.add(event.file.fpath)
 
         # Note: Telescope registers its events, so they only exist while it's loaded.
         if not hasattr(Code_Event_Types, "RequestSearchModesEvent"): return
@@ -37,6 +34,7 @@ class Plugin(PluginCode):
             self._register_mode()
 
     def load(self):
+        self.history.load()
         self._manage_signals("register_command")
 
         if hasattr(Code_Event_Types, "RegisterSearchModeEvent"):
@@ -61,7 +59,7 @@ class Plugin(PluginCode):
     def _manage_signals(self, action: str):
         event = Event_Factory.create_event(action,
             command_name = "file_history_pop",
-            command      = Handler,
+            command      = self.command,
             binding_mode = "released",
             binding      = "<Shift><Control>t"
         )
@@ -72,19 +70,24 @@ class Plugin(PluginCode):
         ...
 
 
+
 class Handler:
-    @staticmethod
+    def __init__(self, history: FileHistory):
+        super(Handler, self).__init__()
+
+        self.history: FileHistory = history
+
+
     def execute(
+        self,
         view: any,
         char_str: str,
         *args,
         **kwargs
     ):
         logger.debug("Command: File History")
-        if len(history) == 0: return
 
-        view._on_uri_data_received(
-            [
-                f"file://{history.pop()}"
-            ]
-        )
+        path = self.history.pop()
+        if not path: return
+
+        view._on_uri_data_received( [Path(path).as_uri()] )

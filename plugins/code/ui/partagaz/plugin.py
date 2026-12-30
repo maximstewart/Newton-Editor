@@ -11,6 +11,7 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 from plugins.plugin_types import PluginCode
 
 from . import events as partagaz_events
+from .diagnostics_search import DiagnosticsSearch
 from .events import LogMessageEvent, ReceivedFixesEvent, UpdatedDiagnosticsEvent
 from .navigator import Navigator
 from .finding import Finding
@@ -29,14 +30,15 @@ class Plugin(PluginCode):
     def __init__(self):
         super(Plugin, self).__init__()
 
-        self.findings: Findings   = Findings()
-        self.navigator: Navigator = Navigator()
-        self.handler: LogHandler  = LogHandler()
-        self.panel: PartagazPanel = None
-        self.command: Handler     = None
+        self.findings: Findings        = Findings()
+        self.navigator: Navigator      = Navigator()
+        self.handler: LogHandler       = LogHandler()
+        self.search: DiagnosticsSearch = DiagnosticsSearch(self.findings)
+        self.panel: PartagazPanel      = None
+        self.command: Handler          = None
 
-        self._reported: set       = set()
-        self._timeout_id: int     = None
+        self._reported: set            = set()
+        self._timeout_id: int          = None
 
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
@@ -49,6 +51,11 @@ class Plugin(PluginCode):
             self.panel.fixes_list.show_fixes(finding, event.fixes, event.message)
         elif isinstance(event, LogMessageEvent):
             self.panel.add_entry( LogEntry(event.source, event.level, event.message) )
+
+        # Note: Telescope registers its events, so they only exist while it's loaded.
+        if not hasattr(Code_Event_Types, "RequestSearchModesEvent"): return
+        if isinstance(event, Code_Event_Types.RequestSearchModesEvent):
+            self._register_mode()
 
     def load(self):
         Event_Factory.register_events( partagaz_events.__dict__.items() )
@@ -64,7 +71,15 @@ class Plugin(PluginCode):
         self._manage_command("register_command")
         logger.addHandler(self.handler)
 
+        if hasattr(Code_Event_Types, "RegisterSearchModeEvent"):
+            self._register_mode()
+
     def unload(self):
+        if hasattr(Code_Event_Types, "UnregisterSearchModeEvent"):
+            self.emit(
+                Event_Factory.create_event("unregister_search_mode", name = "diagnostics")
+            )
+
         self._manage_command("unregister_command")
         logger.removeHandler(self.handler)
         # Note: What was logged right before may still be on its way.
@@ -89,6 +104,16 @@ class Plugin(PluginCode):
         self.panel.set_callbacks(self._on_select, self.navigator.focus_view)
         self.handler.set_callback(self.panel.add_entry)
         self.panel.fixes_list.set_callbacks(self._on_request_fixes, self._on_apply)
+
+    def _register_mode(self):
+        event = Event_Factory.create_event(
+            "register_search_mode",
+            name    = "diagnostics",
+            title   = "Diagnostics",
+            is_live = False,
+            handler = self.search
+        )
+        self.emit(event)
 
     def _manage_command(self, action: str):
         event = Event_Factory.create_event(

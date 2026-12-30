@@ -25,7 +25,7 @@ class FuzzyFilter:
         self._items = []
 
     def add(self, items: list[dict]):
-        self._items += [ (item["label"].lower(), item) for item in items ]
+        self._items += [ (item.get("filter", item["label"]).lower(), item) for item in items ]
 
     def find(self, query: str, limit: int) -> tuple[list[dict], int]:
         """ Returns the best items, and how many there are in total. """

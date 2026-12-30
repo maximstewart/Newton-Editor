@@ -134,9 +134,10 @@ class Preview(Gtk.ScrolledWindow):
     def _get_language(self, item: dict) -> GtkSource.Language:
         buffer = self._get_buffer(item)
         if buffer: return buffer.get_language()
+        if not item.get("path"): return
 
         manager = GtkSource.LanguageManager.get_default()
-        name    = os.path.basename( item.get("path") or "" )
+        name    = os.path.basename( item["path"] )
         return manager.guess_language(name.encode(errors = "replace").decode(), None)
 
     def _clear_timeout(self):

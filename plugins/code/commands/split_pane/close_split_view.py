@@ -74,4 +74,10 @@ def execute(
     )
     emit_to("source_views", event)
 
+    event = Event_Factory.create_event(
+        "unregister_completer",
+        completer = closing_view.get_completion()
+    )
+    self.emit_to("completion", event)
+
     remaining_view.grab_focus()

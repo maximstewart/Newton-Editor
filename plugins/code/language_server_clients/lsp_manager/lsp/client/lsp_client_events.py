@@ -146,6 +146,19 @@ class LSPClientEvents:
 
         self.send_request( method, params )
 
+    def _lsp_document_symbols(self, data: dict):
+        method = "textDocument/documentSymbol"
+        params = {
+            "textDocument": {
+                "uri": data["uri"]
+            }
+        }
+
+        self.send_request( method, params )
+
+    def _lsp_project_symbols(self, data: dict):
+        self.send_request( "workspace/symbol", { "query": data["query"] } )
+
     def _lsp_completion(self, data: dict):
         method = "$/cancelRequest"
         params = deepcopy(cancel_notification["params"])

@@ -23,7 +23,8 @@ class RegisterSearchModeEvent(CodeEvent):
                              item. Telescope opens it otherwise.
 
         Items are dicts with:
-            label:    What to show, and to filter by.
+            label:    What to show.
+            filter:   Optional. What to filter by, instead of the label.
             detail:   Optional. Shown beside the label.
             path:     Optional. File to preview and open.
             buffer:   Optional. Buffer of a loaded file, used instead of the path.

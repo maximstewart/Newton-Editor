@@ -26,7 +26,12 @@ class Plugin(PluginCode):
 
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
-        ...
+        if not self.lsp_manager: return
+
+        # Note: Telescope registers its events, so they only exist while it's loaded.
+        if not hasattr(Code_Event_Types, "RequestSearchModesEvent"): return
+        if isinstance(event, Code_Event_Types.RequestSearchModesEvent):
+            self.lsp_manager.symbols.register_modes()
 
     def load(self):
         self.provider                = Provider()
@@ -53,8 +58,14 @@ class Plugin(PluginCode):
         self._manage_provider("register_provider")
         self._load_dialog()
 
+        if hasattr(Code_Event_Types, "RegisterSearchModeEvent"):
+            self.lsp_manager.symbols.register_modes()
+
     def unload(self):
         if not self.lsp_manager: return
+
+        if hasattr(Code_Event_Types, "UnregisterSearchModeEvent"):
+            self.lsp_manager.symbols.unregister_modes()
 
         self._manage_provider("unregister_provider")
         self._manage_commands("unregister_command")
