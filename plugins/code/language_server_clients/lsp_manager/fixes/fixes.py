@@ -33,7 +33,7 @@ class Fixes:
     def set_event_hub(self, emit: callable):
         self._emit = emit
 
-    def request(self, session, event: Code_Event_Types.RequestFixesEvent):
+    def request(self, session, event: Code_Event_Types.CodeEvent):
         self._request = FixRequest(
             session    = session,
             uri        = event.uri,
@@ -99,6 +99,9 @@ class Fixes:
         self._request.message_id = session.client._message_id
 
     def _send_fixes(self, fixes: list[dict], message: str = ""):
+        # Note: Partagaz registers this, and can be unloaded before we get an answer.
+        if not hasattr(Code_Event_Types, "ReceivedFixesEvent"): return
+
         event = Event_Factory.create_event(
             "received_fixes",
             source     = self._request.session.lang_id,

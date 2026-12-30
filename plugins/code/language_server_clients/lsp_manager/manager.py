@@ -71,14 +71,6 @@ class LSPManager(ControllerBase):
             self.dialog.form.remove_client_listing(event.lang_id)
         elif isinstance(event, Code_Event_Types.ShuttingDownEvent):
             self.sessions.close_all_and_wait()
-        elif isinstance(event, Code_Event_Types.RequestDiagnosticsEvent):
-            self.diagnostics.resend()
-        elif isinstance(event, Code_Event_Types.RequestFixesEvent):
-            session = self.sessions.get(event.source)
-            if session: self.fixes.request(session, event)
-        elif isinstance(event, Code_Event_Types.ApplyFixEvent):
-            session = self.sessions.get(event.source)
-            if session: self.fixes.apply(session, event.fix)
         elif isinstance(event, Code_Event_Types.FocusedViewEvent):
             self._set_active_buffer( event.view.get_buffer() )
         elif isinstance(event, Code_Event_Types.SetActiveFileEvent):
@@ -100,6 +92,21 @@ class LSPManager(ControllerBase):
             )
         ):
             self._sync(event.file, "change")
+        else:
+            self._handle_findings_event(event)
+
+    def _handle_findings_event(self, event: Code_Event_Types.CodeEvent):
+        # Note: Partagaz registers these, so they only exist while it's loaded.
+        if not hasattr(Code_Event_Types, "RequestDiagnosticsEvent"): return
+
+        if isinstance(event, Code_Event_Types.RequestDiagnosticsEvent):
+            self.diagnostics.resend()
+        elif isinstance(event, Code_Event_Types.RequestFixesEvent):
+            session = self.sessions.get(event.source)
+            if session: self.fixes.request(session, event)
+        elif isinstance(event, Code_Event_Types.ApplyFixEvent):
+            session = self.sessions.get(event.source)
+            if session: self.fixes.apply(session, event.fix)
 
     def _sync(self, file, action: str):
         session = self.sessions.get(file.ftype)

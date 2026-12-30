@@ -10,6 +10,8 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 
 from plugins.plugin_types import PluginCode
 
+from . import events as partagaz_events
+from .events import ReceivedFixesEvent, UpdatedDiagnosticsEvent
 from .navigator import Navigator
 from .finding import Finding
 from .findings import Findings
@@ -34,14 +36,16 @@ class Plugin(PluginCode):
 
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
-        if isinstance(event, Code_Event_Types.UpdatedDiagnosticsEvent):
+        if isinstance(event, UpdatedDiagnosticsEvent):
             self.findings.update(event.source, event.uri, event.diagnostics)
             self._queue_refresh()
-        elif isinstance(event, Code_Event_Types.ReceivedFixesEvent):
+        elif isinstance(event, ReceivedFixesEvent):
             finding = Finding(event.source, event.uri, event.diagnostic)
             self.panel.fixes_menu.show_fixes(finding, event.fixes, event.message)
 
     def load(self):
+        Event_Factory.register_events( partagaz_events.__dict__.items() )
+
         self.panel   = PartagazPanel()
         self.command = Handler(self.panel)
 
@@ -61,6 +65,8 @@ class Plugin(PluginCode):
 
         self.panel.fixes_menu.tear_down()
         self.panel.destroy()
+
+        Event_Factory.unregister_events( partagaz_events.__dict__.items() )
 
     def run(self):
         # Note: Queued as events only get to us once we are done loading.

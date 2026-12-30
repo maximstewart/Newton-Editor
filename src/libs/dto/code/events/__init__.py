@@ -26,11 +26,6 @@ from .get_source_views_event import GetSourceViewsEvent
 
 from .create_command_system_event import CreateCommandSystemEvent
 from .request_completion_event import RequestCompletionEvent
-from .request_diagnostics_event import RequestDiagnosticsEvent
-from .updated_diagnostics_event import UpdatedDiagnosticsEvent
-from .request_fixes_event import RequestFixesEvent
-from .received_fixes_event import ReceivedFixesEvent
-from .apply_fix_event import ApplyFixEvent
 from .cursor_moved_event import CursorMovedEvent
 from .delete_range_event import DeleteRangeEvent
 from .modified_changed_event import ModifiedChangedEvent

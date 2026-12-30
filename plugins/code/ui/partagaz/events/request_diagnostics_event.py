@@ -4,7 +4,7 @@ from dataclasses import dataclass
 # Lib imports
 
 # Application imports
-from .code_event import CodeEvent
+from libs.dto.code.events import CodeEvent
 
 
 

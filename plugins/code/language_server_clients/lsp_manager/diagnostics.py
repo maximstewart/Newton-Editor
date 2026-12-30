@@ -3,7 +3,7 @@
 # Lib imports
 
 # Application imports
-from libs.event_factory import Event_Factory
+from libs.event_factory import Event_Factory, Code_Event_Types
 
 
 
@@ -44,6 +44,9 @@ class Diagnostics:
             self._send(key)
 
     def _send(self, key: tuple[str, str]):
+        # Note: Partagaz registers this, and asks for what we have once it's loaded.
+        if not hasattr(Code_Event_Types, "UpdatedDiagnosticsEvent"): return
+
         lang_id, uri = key
 
         event = Event_Factory.create_event(
