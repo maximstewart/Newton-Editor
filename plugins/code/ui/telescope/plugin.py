@@ -11,11 +11,11 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 from plugins.plugin_types import PluginCode
 
 from . import events as telescope_events
+from .dto.search_mode import SearchMode
 from .events import RegisterSearchModeEvent, UnregisterSearchModeEvent
-from .file_opener import FileOpener
-from .project_root import ProjectRoot
-from .search_mode import SearchMode
 from .telescope import Telescope
+from .utils.file_opener import FileOpener
+from .utils.project_root import ProjectRoot
 
 
 

@@ -10,7 +10,7 @@ from gi.repository import Gtk
 from gi.repository import Pango
 
 # Application imports
-from .fuzzy_filter import FuzzyFilter
+from ..utils.fuzzy_filter import FuzzyFilter
 
 
 

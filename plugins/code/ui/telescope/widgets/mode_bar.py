@@ -9,7 +9,7 @@ from gi.repository import Gtk
 from gi.repository import Pango
 
 # Application imports
-from .search_mode import SearchMode
+from ..dto.search_mode import SearchMode
 
 
 
