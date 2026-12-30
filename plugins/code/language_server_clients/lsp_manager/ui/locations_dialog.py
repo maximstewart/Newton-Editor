@@ -5,11 +5,16 @@ import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Pango', '1.0')
 
+from gi.repository import GLib
 from gi.repository import Gtk
 from gi.repository import Pango
 
 # Application imports
 from .overlay_mixin import OverlayMixin
+
+
+
+NOTICE_TIMEOUT: int = 5000
 
 
 
@@ -24,6 +29,7 @@ class LocationsDialog(Gtk.Dialog, OverlayMixin):
 
         self._on_select: callable = None
         self._locations: list     = []
+        self._timeout_id: int     = None
 
         self._setup_styling()
         self._setup_signals()
@@ -40,6 +46,7 @@ class LocationsDialog(Gtk.Dialog, OverlayMixin):
     def _setup_signals(self):
         self.connect("delete-event", self._on_delete_event)
         self.connect("focus-out-event", self._on_focus_out_event)
+        self.connect("hide", self._on_hide)
 
     def _subscribe_to_events(self):
         ...
@@ -87,6 +94,21 @@ class LocationsDialog(Gtk.Dialog, OverlayMixin):
     def _on_focus_out_event(self, widget, eve):
         self.hide()
 
+    def _on_hide(self, widget):
+        self._clear_timeout()
+        if self.get_focus_on_map(): return
+
+        # Note: The window stays marked as one not to focus after a notice, so
+        #       the next popup needs a new one.
+        self.set_focus_on_map(True)
+        self.unrealize()
+
+    def _on_notice_timeout(self) -> bool:
+        self._timeout_id = None
+        self.hide()
+
+        return False
+
     def _on_row_activated(self, tree_view, path: Gtk.TreePath, column):
         self._on_select( self._locations[ path.get_indices()[0] ] )
 
@@ -97,6 +119,8 @@ class LocationsDialog(Gtk.Dialog, OverlayMixin):
 
     def show_locations(self, title: str, rows: list[tuple], on_select: callable):
         """ Rows are tuples of: label, preview, location """
+        self._clear_timeout()
+
         self._on_select = on_select
         self._locations = [ location for label, preview, location in rows ]
 
@@ -111,10 +135,24 @@ class LocationsDialog(Gtk.Dialog, OverlayMixin):
         self.tree_view.set_cursor( Gtk.TreePath.new_first() )
         self.tree_view.grab_focus()
 
+    def show_notice(self, message: str):
+        """ For what the user didn't ask for. Must not get in the way of typing. """
+        self.set_focus_on_map(False)
+        self.show_message(message)
+
+        self._timeout_id = GLib.timeout_add(NOTICE_TIMEOUT, self._on_notice_timeout)
+
     def show_message(self, message: str):
+        self._clear_timeout()
         self._locations = []
 
         self.store.clear()
         self.title_lbl.set_text(message)
         self.scroll_win.hide()
         self.show()
+
+    def _clear_timeout(self):
+        if self._timeout_id is None: return
+
+        GLib.source_remove(self._timeout_id)
+        self._timeout_id = None

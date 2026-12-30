@@ -80,11 +80,7 @@ class Fixes:
         return reason
 
     def handle_response(self, session, method: str, response):
-        """ Only the last request matters as the user has moved on from others. """
-        is_list = method == "textDocument/codeAction"
-        request = self._request if is_list else self._running
-        if not request or not request.session is session: return
-        if not request.message_id == response.id:         return
+        if not self._is_current(session, method, response.id): return
 
         if method == "workspace/executeCommand":
             # Note: Its edits were sent separately, and no more are to come.
@@ -98,6 +94,24 @@ class Fixes:
         self._send_fixes(
             [ self._to_fix(session, action) for action in response.result or [] ]
         )
+
+    def handle_error(self, session, method: str, message_id: int, reason: str):
+        if not self._is_current(session, method, message_id): return
+
+        if method == "textDocument/codeAction":
+            self._send_fixes([], f"The server failed: {reason}")
+            return
+
+        self._running = None
+        self._show_failure(reason)
+
+    def _is_current(self, session, method: str, message_id: int) -> bool:
+        """ Only the last request matters as the user has moved on from others. """
+        is_list = method == "textDocument/codeAction"
+        request = self._request if is_list else self._running
+        if not request or not request.session is session: return False
+
+        return request.message_id == message_id
 
     def _send(self, request: FixRequest, method: str, data: dict):
         session = request.session

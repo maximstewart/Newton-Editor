@@ -18,7 +18,10 @@ from .document_sync import DocumentSync
 
 INITIALIZE_TIMEOUT: int = 60000
 SHUTDOWN_TIMEOUT: int   = 5000
-REQUEST_CANCELLED: int  = -32800
+
+# Note: Request cancelled, content modified, and server cancelled. The answer
+#       just isn't needed anymore, so nothing is wrong.
+IGNORED_ERRORS: list[int] = [-32800, -32801, -32802]
 
 
 
@@ -48,6 +51,9 @@ class Session:
 
         self._on_response: callable  = None
         self._on_closed: callable    = None
+        self._on_error: callable     = None
+        # Note: Why the session ended by itself. Empty if the user closed it.
+        self.failure: str            = ""
         self._timeout_id: int        = None
 
         self._setup_signals()
@@ -56,13 +62,17 @@ class Session:
     def _setup_signals(self):
         self.client.handle_lsp_response = self._handle_response
 
-    def set_callbacks(self, on_response: callable, on_closed: callable):
+    def set_callbacks(
+        self, on_response: callable, on_closed: callable, on_error: callable
+    ):
         """
             on_response: Gets responses the session doesn't handle itself.
             on_closed:   Called once the session is done.
+            on_error:    Gets the method, message id, and reason of failed requests.
         """
         self._on_response = on_response
         self._on_closed   = on_closed
+        self._on_error    = on_error
 
     def is_ready(self) -> bool:
         return self.state == SessionState.READY
@@ -142,8 +152,7 @@ class Session:
     def _on_connection_result(self, is_connected: bool) -> bool:
         if is_connected or not self.state == SessionState.CONNECTING: return False
 
-        logger.error(f"Failed to connect to LSP server for '{self.lang_id}'")
-        self._finish()
+        self._fail("couldn't connect to it")
 
         return False
 
@@ -172,6 +181,10 @@ class Session:
             self._handle_error(response)
             return
 
+        if response.get("type") == "server-stopped":
+            self._handle_server_stopped(response)
+            return
+
         if not response.get("type") == "connected":   return
         if self.state == SessionState.CLOSING: return
 
@@ -183,18 +196,33 @@ class Session:
         self._set_timeout(INITIALIZE_TIMEOUT, self._on_initialize_timeout)
         self._call("send_initialize_message")
 
+    def _handle_server_stopped(self, response: dict):
+        # Note: Expected if we asked it to stop.
+        if self.state == SessionState.CLOSING:
+            self._finish()
+            return
+
+        self._fail( response.get("message") or "no reason given" )
+
     def _handle_error(self, response: dict):
         error  = response["error"] or {}
         method = self.client.get_event_by_id( response.get("id") )
 
-        if error.get("code") == REQUEST_CANCELLED: return
+        if error.get("code") in IGNORED_ERRORS: return
 
         logger.error(f"LSP error for '{self.lang_id}' on '{method}': {error}")
 
-        if method == "initialize":
-            self.close()
-        elif method == "shutdown":
+        reason = str( error.get("message") or "unknown error" ).strip().split("\n")[0]
+
+        if method == "shutdown":
             self.terminate()
+        elif self.state == SessionState.CLOSING:
+            return
+        elif method == "initialize":
+            self.failure = reason
+            self.close()
+        elif method:
+            self._on_error(self, method, response["id"], reason)
 
     def _is_shutdown_response(self, response) -> bool:
         if not isinstance(response, LSPResponseRequest): return False
@@ -214,11 +242,7 @@ class Session:
     def _on_initialize_timeout(self) -> bool:
         self._timeout_id = None
 
-        logger.error(
-            f"LSP server for '{self.lang_id}' never answered 'initialize'. "
-            "Closing client, check the server's output..."
-        )
-        self._finish()
+        self._fail("it never answered 'initialize', check its output")
 
         return False
 
@@ -227,6 +251,12 @@ class Session:
         self.terminate()
 
         return False
+
+    def _fail(self, reason: str):
+        logger.error(f"LSP client for '{self.lang_id}' failed: {reason}")
+
+        self.failure = reason
+        self._finish()
 
     def _finish(self):
         if self.state == SessionState.CLOSED: return

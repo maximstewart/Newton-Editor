@@ -25,15 +25,19 @@ class SessionManager:
 
         self._on_response: callable        = None
         self._on_closed: callable          = None
+        self._on_error: callable           = None
         self._sessions: dict[str, Session] = {}
 
 
     def _setup_signals(self, session: Session):
-        session.set_callbacks(self._on_response, self._handle_closed)
+        session.set_callbacks(self._on_response, self._handle_closed, self._on_error)
 
-    def set_callbacks(self, on_response: callable, on_closed: callable):
+    def set_callbacks(
+        self, on_response: callable, on_closed: callable, on_error: callable
+    ):
         self._on_response = on_response
         self._on_closed   = on_closed
+        self._on_error    = on_error
 
     def create(self, config: ClientConfig) -> Session:
         if config.lang_id in self._sessions:

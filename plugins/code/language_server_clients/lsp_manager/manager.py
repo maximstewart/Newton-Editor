@@ -24,6 +24,12 @@ FIX_METHODS: list[str] = [
     "textDocument/codeAction", "codeAction/resolve", "workspace/executeCommand"
 ]
 
+# Note: What the user asked for and waits on. The last is part of going to a definition.
+NAVIGATION_METHODS: list[str] = [
+    "textDocument/definition", "textDocument/references",
+    "textDocument/implementation", "java/classFileContents"
+]
+
 
 
 class LSPManager(ControllerBase):
@@ -53,7 +59,7 @@ class LSPManager(ControllerBase):
 
 
     def _setup_signals(self):
-        self.sessions.set_callbacks(self._on_response, self._on_closed)
+        self.sessions.set_callbacks(self._on_response, self._on_closed, self._on_error)
         self.registry.set_event_hub(self.emit, self.emit_to)
         self.diagnostics.set_event_hub(self.emit)
         self.fixes.set_event_hub(self.emit)
@@ -161,6 +167,19 @@ class LSPManager(ControllerBase):
         self.diagnostics.clear(session.lang_id)
         self.response_cache.clear()
         self.dialog.form.set_client_active(session.lang_id, False)
+
+        if not session.failure: return
+        self.locations.show_notice(
+            f"The '{session.lang_id}' language server stopped: {session.failure}"
+        )
+
+    def _on_error(self, session: Session, method: str, message_id: int, reason: str):
+        if method in FIX_METHODS:
+            self.fixes.handle_error(session, method, message_id, reason)
+        elif method in NAVIGATION_METHODS:
+            self.locations.show_message(
+                f"The '{session.lang_id}' language server failed: {reason}"
+            )
 
     def _on_response(self, session: Session, response):
         handler = self.registry.get_handler(session.lang_id)
