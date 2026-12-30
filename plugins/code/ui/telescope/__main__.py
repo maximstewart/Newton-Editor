@@ -1,3 +1,3 @@
 """
-    Pligin Package
+    Plugin Package
 """

@@ -3,24 +3,20 @@
 # Lib imports
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gdk
+
 from gi.repository import Gtk
-from gi.repository import GLib
 
 # Application imports
-from .list_box import ListBox
 
 
 
-class TelescopeSearchEntryException(Exception):
-    ...
+class SearchEntry(Gtk.Box):
+    """ The query, with how the search is going beside it. """
 
-
-
-class SearchEntry(Gtk.SearchEntry):
     def __init__(self):
         super(SearchEntry, self).__init__()
 
+        self._on_changed: callable = None
 
         self._setup_styling()
         self._setup_signals()
@@ -29,68 +25,36 @@ class SearchEntry(Gtk.SearchEntry):
 
 
     def _setup_styling(self):
-        ...
+        self.set_orientation(Gtk.Orientation.HORIZONTAL)
+        self.set_spacing(10)
 
     def _setup_signals(self):
-        self.connect("search-changed", self._search_changed)
-        self.connect("key-press-event", self._key_press_event)
-        self.connect("key-release-event", self._key_release_event)
+        ...
 
     def _subscribe_to_events(self):
         ...
 
     def _load_widgets(self):
-        ...
+        self.entry      = Gtk.SearchEntry()
+        self.status_lbl = Gtk.Label()
 
-    def _key_press_event(self, widget, eve):
-        modifiers  = Gdk.ModifierType(eve.get_state() & ~Gdk.ModifierType.LOCK_MASK)
-        is_control = modifiers & Gdk.ModifierType.CONTROL_MASK
-        is_shift   = modifiers & Gdk.ModifierType.SHIFT_MASK
-        keyname    = Gdk.keyval_name(eve.keyval).lower()
-        char_str   = chr( Gdk.keyval_to_unicode(eve.keyval) )
+        self.pack_start(self.entry, True, True, 0)
+        self.pack_end(self.status_lbl, False, False, 5)
 
-        if keyname == "up":
-            self.move_row_selection_up()
-            return True
-        elif keyname == "down":
-            self.move_row_selection_down()
-            return True
+        self._setup_widget_signals()
 
+    def _setup_widget_signals(self):
+        self.entry.connect("search-changed", lambda widget: self._on_changed())
 
-    def _key_release_event(self, widget, eve):
-        modifiers  = Gdk.ModifierType(eve.get_state() & ~Gdk.ModifierType.LOCK_MASK)
-        is_control = modifiers & Gdk.ModifierType.CONTROL_MASK
-        is_shift   = modifiers & Gdk.ModifierType.SHIFT_MASK
-        keyname    = Gdk.keyval_name(eve.keyval).lower()
-        char_str   = chr( Gdk.keyval_to_unicode(eve.keyval) )
+    def set_callback(self, on_changed: callable):
+        self._on_changed = on_changed
 
-        if is_control:
-            if char_str == "b":
-                self.hide()
+    def get_query(self) -> str:
+        return self.entry.get_text()
 
-            return True
+    def show_status(self, message: str):
+        self.status_lbl.set_text(message)
 
-        if keyname in ["enter", "return"]:
-            self.activate_row()
-            self.hide()
-
-            return True
-
-    def _search_changed(self, widget):
-        self.search_changed(widget)
-
-    def hide(self):
-        raise TelescopeSearchEntryException("SearchEntry must have 'hide' monkey patched...")
-
-    def search_changed(self, widget):
-        raise TelescopeSearchEntryException("SearchEntry must have 'search_changed' monkey patched...")
-
-    def activate_row(self):
-        raise TelescopeSearchEntryException("SearchEntry must have 'activate_row' monkey patched...")
-
-    def move_row_selection_up(self):
-        raise TelescopeSearchEntryException("SearchEntry must have 'move_row_selection_up' monkey patched...")
-
-    def move_row_selection_down(self):
-        raise TelescopeSearchEntryException("SearchEntry must have 'move_row_selection_down' monkey patched...")
-
+    def focus(self):
+        """ Also selects the text, so that typing replaces it. """
+        self.entry.grab_focus()

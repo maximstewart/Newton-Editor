@@ -1,18 +1,21 @@
 # Python imports
 
 # Lib imports
+import gi
+
+from gi.repository import GLib
 
 # Application imports
 from libs.event_factory import Event_Factory, Code_Event_Types
-from libs.dto.states import SourceViewStates
 
 from plugins.plugin_types import PluginCode
 
+from . import events as telescope_events
+from .events import RegisterSearchModeEvent, UnregisterSearchModeEvent
+from .file_opener import FileOpener
+from .project_root import ProjectRoot
+from .search_mode import SearchMode
 from .telescope import Telescope
-
-
-
-telescope = Telescope()
 
 
 
@@ -20,85 +23,107 @@ class Plugin(PluginCode):
     def __init__(self):
         super(Plugin, self).__init__()
 
+        self.telescope: Telescope         = None
+        self.file_opener: FileOpener      = FileOpener()
+        self.project_root: ProjectRoot    = ProjectRoot()
+        self.commands: dict[str, Handler] = {}
+
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
-        if isinstance(event, Code_Event_Types.FocusedViewEvent):
-            ...
-        elif isinstance(event, Code_Event_Types.AddedNewFileEvent):
-            telescope.list_box.add_row(event.file)
-        elif isinstance(event, Code_Event_Types.RemovedFileEvent):
-            telescope.list_box.remove_row(event)
-        elif isinstance(event, Code_Event_Types.FilePathSetEvent):
-            telescope.list_box.update_label(event)
+        if isinstance(event, RegisterSearchModeEvent):
+            self._register_mode(event)
+        elif isinstance(event, UnregisterSearchModeEvent):
+            self._unregister_mode(event.name)
 
     def load(self):
-        window = self.request_ui_element("main-window")
+        Event_Factory.register_events( telescope_events.__dict__.items() )
 
-        telescope.map_parent_resize_event(window)
-        telescope.set_transient_for(window)
-        telescope.set_emit(self.emit)
+        self.telescope = Telescope()
+        self.telescope.map_parent( self.request_ui_element("main-window") )
 
-        event  = Event_Factory.create_event("register_command",
-            command_name = "telescope",
-            command      = Handler,
-            binding_mode = "released",
-            binding      = "<Control>b"
-        )
-        self.emit_to("source_views", event)
-
-        event = Event_Factory.create_event(
-            "create_source_view",
-            state = SourceViewStates.INDEPENDENT
-        )
-        self.emit_to("source_views", event)
-
-        scrolled_win, source_view = event.response
-        telescope.set_source_view(scrolled_win, source_view)
-
-        event = Event_Factory.create_event(
-            "register_completer",
-            completer = source_view.get_completion()
-        )
-        self.emit_to("completion", event)
-
-        event = Event_Factory.create_event("get_files")
-        self.emit_to("files", event)
-        for file in event.response:
-            telescope.list_box.add_row(file)
+        self._setup_signals()
 
     def unload(self):
-        window = self.request_ui_element("main-window")
+        for name in list(self.commands):
+            self._unregister_mode(name)
 
-        telescope.unmap_parent_resize_event(window)
+        self.telescope.tear_down()
 
-        event = Event_Factory.create_event("unregister_command",
-            command_name = "telescope",
-            command      = Handler,
+        Event_Factory.unregister_events( telescope_events.__dict__.items() )
+
+    def run(self):
+        # Note: Queued as events only get to us once we are done loading.
+        GLib.idle_add(self._request_modes)
+
+    def _setup_signals(self):
+        self.file_opener.set_event_hub(self.emit, self.emit_to)
+        self.telescope.set_callbacks(self._on_open, self.file_opener.get_buffer)
+
+    def _request_modes(self) -> bool:
+        # Note: We could have been unloaded by now.
+        if hasattr(Code_Event_Types, "RequestSearchModesEvent"):
+            self.emit( Event_Factory.create_event("request_search_modes") )
+
+        return False
+
+    def _register_mode(self, event: RegisterSearchModeEvent):
+        # Note: Plugins may register on loading, and again when we ask.
+        if event.name in self.commands: return
+
+        mode = SearchMode(
+            name    = event.name,
+            title   = event.title,
+            binding = event.binding,
+            is_live = event.is_live,
+            handler = event.handler
+        )
+        command = Handler(mode)
+        command.set_callback(self._on_toggle)
+
+        self.commands[mode.name] = command
+        self.telescope.add_mode(mode)
+        self._manage_command("register_command", command)
+
+    def _unregister_mode(self, name: str):
+        command = self.commands.pop(name, None)
+        if not command: return
+
+        self._manage_command("unregister_command", command)
+        self.telescope.remove_mode(name)
+
+    def _manage_command(self, action: str, command):
+        event = Event_Factory.create_event(
+            action,
+            command_name = f"telescope_{command.mode.name}",
+            command      = command,
             binding_mode = "released",
-            binding      = "<Control>b"
+            binding      = command.mode.binding
         )
         self.emit_to("source_views", event)
 
-        event = Event_Factory.create_event(
-            "unregister_completer",
-            completer = telescope.source_view.get_completion()
+    def _on_toggle(self, mode: SearchMode, view):
+        self.telescope.preview.set_style_scheme(view.syntax_theme)
+        self.telescope.toggle(
+            mode.name, self.project_root.get( view.command.get_file(view) )
         )
-        self.emit_to("completion", event)
 
-        telescope.destroy()
+    def _on_open(self, item: dict):
+        if self.file_opener.open(item): return
+        logger.warning(f"Telescope: Couldn't open '{item.get('path') or item['label']}'")
 
 
-    def run(self):
-        ...
- 
 
 class Handler:
-    @staticmethod
-    def execute(
-        view: any,
-        *args,
-        **kwargs
-    ):
-        logger.debug("Command: Telescope")
-        telescope.set_active_row( view.get_buffer() )
-        telescope.hide() if telescope.is_visible() else telescope.show()
+    def __init__(self, mode: SearchMode):
+        super(Handler, self).__init__()
+
+        self.mode: SearchMode     = mode
+        self._on_toggle: callable = None
+
+
+    def set_callback(self, on_toggle: callable):
+        self._on_toggle = on_toggle
+
+    def execute(self, view: any, *args, **kwargs):
+        logger.debug(f"Command: Telescope {self.mode.title}")
+        self._on_toggle(self.mode, view)
