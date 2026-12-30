@@ -27,13 +27,16 @@ class LSPClientWebsocket(LSPClientBase):
         self.websocket.send(message_str)
 
     def start_client(self):
-        self.websocket = Websocket()
+        self.websocket = self._create_websocket()
         self.websocket.set_socket(self._socket)
         self.websocket.set_callback(self._monitor_lsp_response)
         self.websocket.set_lost_callback(self._monitor_connection_lost)
         self.websocket.start_client()
 
         return self.websocket
+
+    def _create_websocket(self) -> Websocket:
+        return Websocket()
 
     def stop_client(self):
         if not hasattr(self, "websocket"): return

@@ -77,10 +77,12 @@ class LSPManager(ControllerBase):
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
         if isinstance(event, RegisterLspClientEvent):
             self.registry.register_handler(event.lang_id, event.handler)
+            self.sessions.register_client(event.lang_id, event.client)
             self.dialog.form.add_client_listing(event.lang_id, event.lang_config)
         elif isinstance(event, UnregisterLspClientEvent):
             self.sessions.close(event.lang_id)
             self.registry.unregister_handler(event.lang_id)
+            self.sessions.unregister_client(event.lang_id)
             self.dialog.form.remove_client_listing(event.lang_id)
         elif isinstance(event, Code_Event_Types.ShuttingDownEvent):
             self.sessions.close_all_and_wait()

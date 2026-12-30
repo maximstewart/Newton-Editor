@@ -23,10 +23,11 @@ class SessionManager:
     def __init__(self):
         super(SessionManager, self).__init__()
 
-        self._on_response: callable        = None
-        self._on_closed: callable          = None
-        self._on_error: callable           = None
-        self._sessions: dict[str, Session] = {}
+        self._on_response: callable                      = None
+        self._on_closed: callable                        = None
+        self._on_error: callable                         = None
+        self._sessions: dict[str, Session]               = {}
+        self._client_classes: dict[str, type[LSPClient]] = {}
 
 
     def _setup_signals(self, session: Session):
@@ -39,12 +40,18 @@ class SessionManager:
         self._on_closed   = on_closed
         self._on_error    = on_error
 
+    def register_client(self, lang_id: str, client_cls: type[LSPClient]):
+        self._client_classes[lang_id] = client_cls or LSPClient
+
+    def unregister_client(self, lang_id: str):
+        self._client_classes.pop(lang_id, None)
+
     def create(self, config: ClientConfig) -> Session:
         if config.lang_id in self._sessions:
             logger.info(f"LSP client for '{config.lang_id}' already exists...")
             return None
 
-        client = LSPClient()
+        client = self._client_classes.get(config.lang_id, LSPClient)()
         client.set_socket( config.get_socket() )
         client.set_language(config.lang_id)
         client.set_workspace_path(config.workspace_path)
