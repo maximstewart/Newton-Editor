@@ -7,6 +7,5 @@ ___
 
 ___
 ### Fix
-- Fix LSP WS Server to Godot LSP Server communication
 
 ___
