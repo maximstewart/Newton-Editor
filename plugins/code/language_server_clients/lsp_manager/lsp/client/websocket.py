@@ -5,7 +5,11 @@ import threading
 # Lib imports
 
 # Application imports
-from ..libs import websocket 
+from ..libs import websocket
+
+
+
+RETRY_DELAY: float = 0.5
 
 
 
@@ -14,6 +18,8 @@ class Websocket:
         self.ws         = None
         self._socket    = None
         self._connected = threading.Event()
+        self._closing   = threading.Event()
+        self._on_lost   = None
 
 
     def set_socket(self, socket: str):
@@ -35,6 +41,11 @@ class Websocket:
         logger.debug("WS Closed...")
 
     def on_open(self, ws):
+        # Note: Closing while still connecting doesn't stop it from opening.
+        if self._closing.is_set():
+            ws.close()
+            return
+
         self._connected.set()
         logger.debug("WS opened connection...")
 
@@ -44,8 +55,13 @@ class Websocket:
     def set_callback(self, callback: object):
         self.respond = callback
 
+    def set_lost_callback(self, callback: callable):
+        """ Called if a connection ends without 'close_client'. """
+        self._on_lost = callback
+
     def close_client(self):
-        self.ws.close()
+        self._closing.set()
+        if self.ws: self.ws.close()
 
     @daemon_threaded
     def start_client(self):
@@ -59,4 +75,10 @@ class Websocket:
                                   on_error   = self.on_error,
                                   on_close   = self.on_close)
 
-        self.ws.run_forever(reconnect = 0.5)
+        # Note: Its own reconnect only tells about some lost connections, so we
+        #       retry here, and just until the first one is made.
+        while not self._closing.is_set() and not self._connected.is_set():
+            self.ws.run_forever()
+            if not self._connected.is_set(): self._closing.wait(RETRY_DELAY)
+
+        if not self._closing.is_set(): self._on_lost()

@@ -60,7 +60,8 @@ class Session:
 
 
     def _setup_signals(self):
-        self.client.handle_lsp_response = self._handle_response
+        self.client.handle_lsp_response    = self._handle_response
+        self.client.handle_connection_lost = self._handle_connection_lost
 
     def set_callbacks(
         self, on_response: callable, on_closed: callable, on_error: callable
@@ -188,13 +189,19 @@ class Session:
         if not response.get("type") == "connected":   return
         if self.state == SessionState.CLOSING: return
 
-        # Note: Also sent on reconnect, where the server has forgotten everything.
-        self.documents.reset()
-        self.registered.clear()
-        self.commands.clear()
         self.state = SessionState.INITIALIZING
         self._set_timeout(INITIALIZE_TIMEOUT, self._on_initialize_timeout)
         self._call("send_initialize_message")
+
+    def _handle_connection_lost(self) -> bool:
+        """ Called through 'GLib.idle_add' so must always return False. """
+        # Note: Nobody is left to answer if we were closing.
+        if self.state == SessionState.CLOSING:
+            self._finish()
+        elif not self.state == SessionState.CLOSED:
+            self._fail("the connection to it was lost, check if Newton-LSP still runs")
+
+        return False
 
     def _handle_server_stopped(self, response: dict):
         # Note: Expected if we asked it to stop.

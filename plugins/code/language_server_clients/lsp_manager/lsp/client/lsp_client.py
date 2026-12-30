@@ -61,3 +61,6 @@ class LSPClient(LSPClientWebsocket):
 
     def handle_lsp_response(self, lsp_response: LSPResponseTypes | dict):
         raise NotImplementedError
+
+    def handle_connection_lost(self) -> bool:
+        raise NotImplementedError

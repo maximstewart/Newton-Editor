@@ -30,6 +30,7 @@ class LSPClientWebsocket(LSPClientBase):
         self.websocket = Websocket()
         self.websocket.set_socket(self._socket)
         self.websocket.set_callback(self._monitor_lsp_response)
+        self.websocket.set_lost_callback(self._monitor_connection_lost)
         self.websocket.start_client()
 
         return self.websocket
@@ -37,6 +38,9 @@ class LSPClientWebsocket(LSPClientBase):
     def stop_client(self):
         if not hasattr(self, "websocket"): return
         self.websocket.close_client()
+
+    def _monitor_connection_lost(self):
+        GLib.idle_add(self.handle_connection_lost)
 
     def _monitor_lsp_response(self, data: dict | None):
         if not data: return {}

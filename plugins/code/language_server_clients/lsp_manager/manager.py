@@ -223,8 +223,6 @@ class LSPManager(ControllerBase):
         handler.handle(method, response.result, session.client)
 
         if method == "initialize":
-            # Note: A restarted server reports anew.
-            self.diagnostics.clear(session.lang_id)
             session.capabilities = (response.result or {}).get("capabilities") or {}
             session.set_ready()
             self.log.info(session.lang_id, "Client is ready")
