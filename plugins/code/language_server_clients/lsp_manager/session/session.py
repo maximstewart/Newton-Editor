@@ -152,7 +152,7 @@ class Session:
     def _on_connection_result(self, is_connected: bool) -> bool:
         if is_connected or not self.state == SessionState.CONNECTING: return False
 
-        self._fail("couldn't connect to it")
+        self._fail("it couldn't be reached")
 
         return False
 
@@ -210,8 +210,6 @@ class Session:
 
         if error.get("code") in IGNORED_ERRORS: return
 
-        logger.error(f"LSP error for '{self.lang_id}' on '{method}': {error}")
-
         reason = str( error.get("message") or "unknown error" ).strip().split("\n")[0]
 
         if method == "shutdown":
@@ -223,6 +221,8 @@ class Session:
             self.close()
         elif method:
             self._on_error(self, method, response["id"], reason)
+        else:
+            logger.error(f"LSP error for '{self.lang_id}': {reason}")
 
     def _is_shutdown_response(self, response) -> bool:
         if not isinstance(response, LSPResponseRequest): return False
@@ -253,8 +253,6 @@ class Session:
         return False
 
     def _fail(self, reason: str):
-        logger.error(f"LSP client for '{self.lang_id}' failed: {reason}")
-
         self.failure = reason
         self._finish()
 

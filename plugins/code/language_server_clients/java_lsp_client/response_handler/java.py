@@ -1,4 +1,5 @@
 # Python imports
+import logging
 
 # Lib imports
 import gi
@@ -14,7 +15,13 @@ from lsp_manager.response_handlers.default import DefaultHandler
 
 
 class JavaHandler(DefaultHandler):
-    """Java-specific: overrides definition, handles classFileContents."""
+    """Java-specific: overrides definition, handles classFileContents, logs status."""
+
+    def __init__(self):
+        super(JavaHandler, self).__init__()
+
+        self._last_status: str = ""
+
 
     def handle(self, method: str, response, controller):
         match method:
@@ -22,6 +29,8 @@ class JavaHandler(DefaultHandler):
                 self._handle_definition(response, controller)
             case "java/classFileContents":
                 self._handle_class_file_contents(response)
+            case "language/status":
+                self._handle_status(response, controller)
             case _:
                 super().handle(method, response, controller)
 
@@ -34,6 +43,15 @@ class JavaHandler(DefaultHandler):
             return
 
         self._prompt_goto_request(uri, response[0]["range"])
+
+    def _handle_status(self, params: dict, controller):
+        """ How starting up and loading projects goes. """
+        message = (params.get("message") or "").strip()
+        if not message or message == self._last_status: return
+
+        self._last_status = message
+        level             = logging.ERROR if params.get("type") == "Error" else logging.INFO
+        self.context.log.add(controller._language, level, message)
 
     def _handle_class_file_contents(self, text: str):
         event = Event_Factory.create_event("get_active_view")

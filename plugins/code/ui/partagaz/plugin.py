@@ -11,10 +11,12 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 from plugins.plugin_types import PluginCode
 
 from . import events as partagaz_events
-from .events import ReceivedFixesEvent, UpdatedDiagnosticsEvent
+from .events import LogMessageEvent, ReceivedFixesEvent, UpdatedDiagnosticsEvent
 from .navigator import Navigator
 from .finding import Finding
 from .findings import Findings
+from .log_entry import LogEntry
+from .log_handler import LogHandler
 from .partagaz_panel import BINDING, PartagazPanel
 
 
@@ -29,6 +31,7 @@ class Plugin(PluginCode):
 
         self.findings: Findings   = Findings()
         self.navigator: Navigator = Navigator()
+        self.handler: LogHandler  = LogHandler()
         self.panel: PartagazPanel = None
         self.command: Handler     = None
 
@@ -44,6 +47,8 @@ class Plugin(PluginCode):
         elif isinstance(event, ReceivedFixesEvent):
             finding = Finding(event.source, event.uri, event.diagnostic)
             self.panel.fixes_list.show_fixes(finding, event.fixes, event.message)
+        elif isinstance(event, LogMessageEvent):
+            self.panel.add_entry( LogEntry(event.source, event.level, event.message) )
 
     def load(self):
         Event_Factory.register_events( partagaz_events.__dict__.items() )
@@ -57,15 +62,20 @@ class Plugin(PluginCode):
         footer.add(self.panel)
 
         self._manage_command("register_command")
+        logger.addHandler(self.handler)
 
     def unload(self):
         self._manage_command("unregister_command")
+        logger.removeHandler(self.handler)
+        # Note: What was logged right before may still be on its way.
+        self.handler.set_callback(None)
 
         if self._timeout_id:
             GLib.source_remove(self._timeout_id)
             self._timeout_id = None
 
         self.panel.fixes_list.tear_down()
+        self.panel.log_list.tear_down()
         self.panel.destroy()
 
         Event_Factory.unregister_events( partagaz_events.__dict__.items() )
@@ -77,6 +87,7 @@ class Plugin(PluginCode):
     def _setup_signals(self):
         self.navigator.set_event_hub(self.emit, self.emit_to)
         self.panel.set_callbacks(self._on_select, self.navigator.focus_view)
+        self.handler.set_callback(self.panel.add_entry)
         self.panel.fixes_list.set_callbacks(self._on_request_fixes, self._on_apply)
 
     def _manage_command(self, action: str):

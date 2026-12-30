@@ -12,6 +12,8 @@ from gi.repository import Pango
 # Application imports
 from .finding import Finding, SEVERITIES
 from .fixes_list import FixesList
+from .log_entry import LogEntry
+from .log_list import LogList
 
 
 
@@ -23,9 +25,12 @@ FINDINGS_SHARE: float = 0.66
 
 class PartagazPanel(Gtk.Box):
     """
-        Lists findings, worst on top, and fixes for the selected one beside them.
-        Enter or double click goes to a finding or applies a fix. Tab switches
-        between the lists. Escape closes.
+        Diagnostics tab: Lists findings, worst on top, and fixes for the selected
+            one beside them. Enter or double click goes to a finding or applies
+            a fix. Tab switches between the lists.
+        Log tab: Lists what happened, newest at the bottom.
+
+        Control + Tab switches tabs. Escape closes.
     """
 
     def __init__(self):
@@ -34,6 +39,7 @@ class PartagazPanel(Gtk.Box):
         self._on_select: callable     = None
         self._on_close: callable      = None
         self._findings: list[Finding] = []
+        self._unseen: int             = 0
 
         self._setup_styling()
         self._setup_signals()
@@ -58,7 +64,12 @@ class PartagazPanel(Gtk.Box):
     def _load_widgets(self):
         header          = Gtk.Box()
         self.title_lbl  = Gtk.Label(label = "No diagnostics found...")
+        self.clear_bttn = Gtk.Button(label = "Clear")
         self.hide_bttn  = Gtk.Button(label = "X")
+
+        self.stack      = Gtk.Stack()
+        switcher        = Gtk.StackSwitcher()
+        self.log_list   = LogList()
 
         self.scroll_win = Gtk.ScrolledWindow()
         # Severity, color, message, origin, location, tooltip, Finding
@@ -87,25 +98,40 @@ class PartagazPanel(Gtk.Box):
         fixes_box.add(fixes_lbl)
         fixes_box.add(self.fixes_list)
 
-        # Note: Set as it would otherwise expand since the fixes do.
-        self.paned.set_vexpand(False)
-        self.paned.set_size_request(-1, PANEL_HEIGHT)
         self.paned.pack1(self.scroll_win, True, False)
         self.paned.pack2(fixes_box, True, False)
 
+        self.stack.add_titled(self.log_list, "log", "Log")
+        self.stack.add_titled(self.paned, "diagnostics", "Diagnostics")
+        # Note: Set as it would otherwise expand since the fixes do.
+        self.stack.set_vexpand(False)
+        self.stack.set_size_request(-1, PANEL_HEIGHT)
+        switcher.set_stack(self.stack)
+
+        header.pack_start(switcher, False, False, 0)
         header.pack_start(self.title_lbl, True, True, 5)
+        header.pack_start(self.clear_bttn, False, False, 0)
         header.pack_start(self.hide_bttn, False, False, 0)
 
         self.add(header)
-        self.add(self.paned)
+        self.add(self.stack)
 
         self._setup_widget_signals()
 
         header.show_all()
-        self.paned.show_all()
+        self.clear_bttn.hide()
+        self.stack.show_all()
+        # Note: Gtk would start on the first tab.
+        self.stack.set_visible_child(self.paned)
 
     def _setup_widget_signals(self):
         self.hide_bttn.connect("clicked", lambda widget: self.close())
+        self.clear_bttn.connect("clicked", lambda widget: self.log_list.clear())
+        self.stack.connect("notify::visible-child", self._on_tab_changed)
+
+        # Note: Gtk's scrolled windows use Control + Tab too, and get it before us.
+        for scroll_win in [self.scroll_win, self.fixes_list, self.log_list]:
+            scroll_win.connect("key-press-event", self._on_key_press)
         self.tree_view.connect("row-activated", self._on_row_activated)
         self.tree_view.get_selection().connect("changed", self._on_selection_changed)
         self.paned.connect("size-allocate", self._on_paned_allocate)
@@ -133,13 +159,25 @@ class PartagazPanel(Gtk.Box):
     def _on_selection_changed(self, selection):
         self._update_fixes()
 
+    def _on_tab_changed(self, stack, param):
+        self.clear_bttn.set_visible( self._is_log_shown() )
+        if not self.is_visible(): return
+
+        self._show_tab()
+
     def _on_key_press(self, widget, eve) -> bool:
         if eve.keyval == Gdk.KEY_Escape:
             self.close()
             return True
 
+        is_tab     = eve.keyval in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab)
+        is_control = eve.state & Gdk.ModifierType.CONTROL_MASK
+        if is_tab and is_control:
+            self._switch_tab()
+            return True
+
         # Note: Gtk would go from the findings to the editor, skipping the fixes.
-        if eve.keyval in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
+        if is_tab:
             self._switch_list()
             return True
 
@@ -156,7 +194,32 @@ class PartagazPanel(Gtk.Box):
         self.close()
         return True
 
+    def _is_log_shown(self) -> bool:
+        return self.stack.get_visible_child() is self.log_list
+
+    def _switch_tab(self):
+        self.stack.set_visible_child(
+            self.paned if self._is_log_shown() else self.log_list
+        )
+
+    def _show_tab(self):
+        if self._is_log_shown():
+            self._set_unseen(0)
+            self.log_list.focus()
+            return
+
+        self._select( self._get_selected_index() or 0 )
+        self._update_fixes()
+        self.tree_view.grab_focus()
+
+    def _set_unseen(self, count: int):
+        self._unseen = count
+        title        = f"Log ({count})" if count else "Log"
+        self.stack.child_set_property(self.log_list, "title", title)
+
     def _switch_list(self):
+        if self._is_log_shown(): return
+
         if self.tree_view.is_focus():
             self.fixes_list.focus()
             return
@@ -176,16 +239,20 @@ class PartagazPanel(Gtk.Box):
 
     def open(self):
         self.show()
-
-        self._select( self._get_selected_index() or 0 )
-        self._update_fixes()
-        self.tree_view.grab_focus()
+        self._show_tab()
 
     def close(self):
         self.hide()
 
         self.fixes_list.show_for(None)
         self._on_close()
+
+    def add_entry(self, entry: LogEntry):
+        self.log_list.add_entry(entry)
+
+        if not entry.is_problem: return
+        if self.is_visible() and self._is_log_shown(): return
+        self._set_unseen(self._unseen + 1)
 
     def show_message(self, message: str):
         self.title_lbl.set_text(message)
@@ -230,7 +297,7 @@ class PartagazPanel(Gtk.Box):
         GLib.idle_add(adjustment.set_value, position)
 
     def _update_fixes(self):
-        if not self.is_visible(): return
+        if not self.is_visible() or self._is_log_shown(): return
         self.fixes_list.show_for( self._get_selected() )
 
     def _select(self, index: int):

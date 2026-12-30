@@ -23,10 +23,10 @@ FEATURE: Feature = Feature(
 class Fixes:
     """ Asks servers how to fix a diagnostic and applies what the user picks. """
 
-    def __init__(self, locations_ui):
+    def __init__(self, log):
         super(Fixes, self).__init__()
 
-        self._locations_ui        = locations_ui
+        self._log                 = log
         self._emit: callable      = None
         self._request: FixRequest = None
         # Note: Kept apart as listing fixes goes on while one is being applied.
@@ -96,14 +96,17 @@ class Fixes:
         )
 
     def handle_error(self, session, method: str, message_id: int, reason: str):
-        if not self._is_current(session, method, message_id): return
+        is_current = self._is_current(session, method, message_id)
 
-        if method == "textDocument/codeAction":
+        if not is_current or method == "textDocument/codeAction":
+            self._log.error(session.lang_id, f"'{method}' failed: {reason}")
+            if not is_current: return
+
             self._send_fixes([], f"The server failed: {reason}")
             return
 
-        self._running = None
         self._show_failure(reason)
+        self._running = None
 
     def _is_current(self, session, method: str, message_id: int) -> bool:
         """ Only the last request matters as the user has moved on from others. """
@@ -234,4 +237,4 @@ class Fixes:
         return not version == session.client.doc_vers.get(uri)
 
     def _show_failure(self, reason: str):
-        self._locations_ui.show_message(f"Couldn't apply fix, {reason}...")
+        self._log.error(self._running.session.lang_id, f"Couldn't apply fix, {reason}")

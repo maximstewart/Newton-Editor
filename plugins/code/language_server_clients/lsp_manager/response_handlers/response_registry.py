@@ -19,6 +19,7 @@ class ResponseRegistry:
         self._provider            = provider
         self.locations_ui         = locations_ui
         self.diagnostics          = diagnostics
+        self.log                  = None
 
         self._instances: dict     = {}
         self._lang_handlers: dict = {}
@@ -27,6 +28,9 @@ class ResponseRegistry:
     def set_event_hub(self, emit: callable, emit_to: callable):
         self.emit    = emit
         self.emit_to = emit_to
+
+    def set_log(self, log):
+        self.log = log
 
     def register_handler(self, lang_id: str, handler_cls: type[BaseHandler]):
         self._instances.pop(lang_id, None)

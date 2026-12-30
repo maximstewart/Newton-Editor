@@ -1,4 +1,5 @@
 # Python imports
+import logging
 
 # Lib imports
 
@@ -10,6 +11,7 @@ from .diagnostics import Diagnostics
 from .dto import ClientConfig, PositionQuery
 from .events import RegisterLspClientEvent, UnregisterLspClientEvent
 from .fixes import Fixes
+from .log import Log
 from .lsp.config import get_file_uri
 from .lsp.dto.code.lsp.lsp_message_structs import \
     LSPResponseRequest, LSPResponseNotification, LSPIDResponseNotification
@@ -24,11 +26,13 @@ FIX_METHODS: list[str] = [
     "textDocument/codeAction", "codeAction/resolve", "workspace/executeCommand"
 ]
 
-# Note: What the user asked for and waits on. The last is part of going to a definition.
-NAVIGATION_METHODS: list[str] = [
-    "textDocument/definition", "textDocument/references",
-    "textDocument/implementation", "java/classFileContents"
-]
+# Note: What a server logs itself. Its other types are meant for debugging it.
+LOG_METHODS: list[str]     = ["window/logMessage", "window/showMessage"]
+LOG_LEVELS: dict[int, int] = {
+    1: logging.ERROR,
+    2: logging.WARNING,
+    3: logging.INFO
+}
 
 
 
@@ -43,11 +47,12 @@ class LSPManager(ControllerBase):
         super(LSPManager, self).__init__()
 
         self.response_cache             = provider.response_cache
+        self.log: Log                   = Log()
         self.dialog: Dialog             = Dialog()
         self.locations: LocationsDialog = LocationsDialog()
         self.sessions: SessionManager   = SessionManager()
         self.diagnostics: Diagnostics   = Diagnostics()
-        self.fixes: Fixes               = Fixes(self.locations)
+        self.fixes: Fixes               = Fixes(self.log)
         self.requests: ServerRequests   = ServerRequests(self.fixes)
         self.registry: ResponseRegistry = ResponseRegistry(
             provider, self.locations, self.diagnostics
@@ -60,6 +65,8 @@ class LSPManager(ControllerBase):
 
     def _setup_signals(self):
         self.sessions.set_callbacks(self._on_response, self._on_closed, self._on_error)
+        self.log.set_event_hub(self.emit)
+        self.registry.set_log(self.log)
         self.registry.set_event_hub(self.emit, self.emit_to)
         self.diagnostics.set_event_hub(self.emit)
         self.fixes.set_event_hub(self.emit)
@@ -146,7 +153,7 @@ class LSPManager(ControllerBase):
         try:
             init_opts = form.get_init_opts()
         except ValueError as e:
-            logger.error(f"Invalid JSON for '{lang_id}': {e}")
+            self.log.error(lang_id, f"The config isn't valid JSON: {e}")
             return
 
         config = ClientConfig(
@@ -158,6 +165,7 @@ class LSPManager(ControllerBase):
         )
         if not self.sessions.create(config): return
 
+        self.log.info(lang_id, f"Client is connecting to {config.address}:{config.port}")
         form.set_client_active(lang_id, True)
 
     def _on_close_client(self, form, lang_id: str):
@@ -168,23 +176,33 @@ class LSPManager(ControllerBase):
         self.response_cache.clear()
         self.dialog.form.set_client_active(session.lang_id, False)
 
-        if not session.failure: return
-        self.locations.show_notice(
-            f"The '{session.lang_id}' language server stopped: {session.failure}"
-        )
+        if session.failure:
+            self.log.error(session.lang_id, f"Language server stopped: {session.failure}")
+            return
+
+        self.log.info(session.lang_id, "Client is closed")
 
     def _on_error(self, session: Session, method: str, message_id: int, reason: str):
         if method in FIX_METHODS:
             self.fixes.handle_error(session, method, message_id, reason)
-        elif method in NAVIGATION_METHODS:
-            self.locations.show_message(
-                f"The '{session.lang_id}' language server failed: {reason}"
-            )
+            return
+
+        self.log.error(session.lang_id, f"'{method}' failed: {reason}")
+
+    def _on_server_log(self, session: Session, params: dict):
+        level = LOG_LEVELS.get( params.get("type") )
+        if not level: return
+
+        self.log.add( session.lang_id, level, params.get("message") or "" )
 
     def _on_response(self, session: Session, response):
         handler = self.registry.get_handler(session.lang_id)
 
         if isinstance(response, LSPResponseNotification):
+            if response.method in LOG_METHODS:
+                self._on_server_log(session, response.params)
+                return
+
             handler.handle(response.method, response.params, session.client)
             return
 
@@ -209,6 +227,7 @@ class LSPManager(ControllerBase):
             self.diagnostics.clear(session.lang_id)
             session.capabilities = (response.result or {}).get("capabilities") or {}
             session.set_ready()
+            self.log.info(session.lang_id, "Client is ready")
             self._open_loaded_files(session)
 
     def _is_completion_wanted(self, session: Session) -> bool:
@@ -230,8 +249,8 @@ class LSPManager(ControllerBase):
             return
 
         if query.feature and not session.supports(query.feature):
-            self.locations.show_message(
-                f"The '{lang_id}' language server doesn't support finding {query.feature.name}..."
+            self.log.warning(
+                lang_id, f"The server doesn't support finding {query.feature.name}"
             )
             return
 

@@ -87,7 +87,9 @@ class DefaultHandler(BaseHandler):
             self._handle_definition([ location ], controller)
 
         if not locations:
-            self.context.locations_ui.show_message(f"No {title.lower()} found...")
+            self.context.log.info(
+                controller._language, f"No {title.lower()} found..."
+            )
             return
 
         if len(locations) == 1:
@@ -184,8 +186,8 @@ class DefaultHandler(BaseHandler):
         fpath = Gio.File.new_for_uri(uri).get_path()
         if not file and not (fpath and Path(fpath).is_file()):
             # Note: A server in a container can point to files only it has.
-            self.context.locations_ui.show_message(
-                f"File isn't available on this machine: {fpath or uri}"
+            self.context.log.warning(
+                "lsp", f"File isn't available on this machine: {fpath or uri}"
             )
             return
 
