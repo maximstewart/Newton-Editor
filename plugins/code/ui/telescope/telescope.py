@@ -32,8 +32,8 @@ class Telescope(Gtk.Dialog):
     """
         Runs the searches that plugins registered, and lets the user pick a result.
 
-        Up and Down select. Enter opens. Control + Tab goes to the next search.
-        Escape, losing focus, and the key of the shown search close.
+        Up and Down select. Enter opens. Control + Left and Right switch the
+        search. Escape, losing focus, and the key of the shown search close.
     """
 
     def __init__(self):
@@ -296,7 +296,8 @@ class Telescope(Gtk.Dialog):
         self.hide()
 
     def _on_key_press(self, widget, eve) -> bool:
-        is_control = eve.state & Gdk.ModifierType.CONTROL_MASK
+        pressed    = eve.state & Gtk.accelerator_get_default_mod_mask()
+        is_control = pressed == Gdk.ModifierType.CONTROL_MASK
 
         match eve.keyval:
             case Gdk.KEY_Escape:
@@ -311,9 +312,13 @@ class Telescope(Gtk.Dialog):
                 self.result_list.move(-PAGE_STEP)
             case Gdk.KEY_Page_Down:
                 self.result_list.move(PAGE_STEP)
+            case Gdk.KEY_Left if is_control:
+                self._show_next_mode(-1)
+            case Gdk.KEY_Right if is_control:
+                self._show_next_mode(1)
             case Gdk.KEY_Tab | Gdk.KEY_ISO_Left_Tab:
-                step = -1 if eve.keyval == Gdk.KEY_ISO_Left_Tab else 1
-                if is_control: self._show_next_mode(step)
+                # Note: The focus stays on the query.
+                ...
             case _:
                 return False
 

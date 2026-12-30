@@ -53,7 +53,6 @@ class Plugin(PluginCode):
             "register_search_mode",
             name    = "closed",
             title   = "Closed",
-            binding = "<Control><Shift>h",
             is_live = False,
             handler = self.closed_search
         )

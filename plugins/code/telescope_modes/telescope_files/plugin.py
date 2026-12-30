@@ -40,7 +40,6 @@ class Plugin(PluginCode):
             "register_search_mode",
             name    = "files",
             title   = "Files",
-            binding = "<Control>p",
             is_live = False,
             handler = self.handler
         )

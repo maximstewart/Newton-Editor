@@ -40,7 +40,6 @@ class Plugin(PluginCode):
             "register_search_mode",
             name    = "text",
             title   = "Text",
-            binding = "<Control><Shift>f",
             is_live = True,
             handler = self.handler
         )

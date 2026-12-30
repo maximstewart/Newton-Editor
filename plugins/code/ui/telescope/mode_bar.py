@@ -64,7 +64,7 @@ class ModeBar(Gtk.Box):
             # Note: The query must keep the focus.
             group.set_can_focus(False)
             group.set_focus_on_click(False)
-            group.set_tooltip_text(mode.binding)
+            group.set_tooltip_text(mode.binding or None)
             group.connect("toggled", self._on_toggled, mode.name)
             self.button_box.add(group)
 

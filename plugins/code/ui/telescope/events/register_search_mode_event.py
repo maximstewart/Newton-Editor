@@ -13,6 +13,7 @@ class RegisterSearchModeEvent(CodeEvent):
     """
         Adds a search to Telescope.
 
+        binding: Optional. Key that opens Telescope in this search.
         is_live: True searches again on every change of the query. False lists
                  everything once, and Telescope filters it.
         handler: An object with:

@@ -97,7 +97,8 @@ class Plugin(PluginCode):
             command_name = f"telescope_{command.mode.name}",
             command      = command,
             binding_mode = "released",
-            binding      = command.mode.binding
+            # Note: An empty text would be taken as a key.
+            binding      = command.mode.binding or []
         )
         self.emit_to("source_views", event)
 
