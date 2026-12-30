@@ -17,7 +17,7 @@ from .log_list import LogList
 
 
 
-BINDING: str          = "<Control>n"
+BINDING: str          = "<Control>m"
 PANEL_HEIGHT: int     = 220
 FINDINGS_SHARE: float = 0.66
 
@@ -27,10 +27,10 @@ class PartagazPanel(Gtk.Box):
     """
         Diagnostics tab: Lists findings, worst on top, and fixes for the selected
             one beside them. Enter or double click goes to a finding or applies
-            a fix. Tab switches between the lists.
+            a fix. Left and Right, or Tab, switch between the lists.
         Log tab: Lists what happened, newest at the bottom.
 
-        Control + Tab switches tabs. Escape closes.
+        Control + Left and Right switch tabs. Escape closes.
     """
 
     def __init__(self):
@@ -129,9 +129,10 @@ class PartagazPanel(Gtk.Box):
         self.clear_bttn.connect("clicked", lambda widget: self.log_list.clear())
         self.stack.connect("notify::visible-child", self._on_tab_changed)
 
-        # Note: Gtk's scrolled windows use Control + Tab too, and get it before us.
-        for scroll_win in [self.scroll_win, self.fixes_list, self.log_list]:
-            scroll_win.connect("key-press-event", self._on_key_press)
+        # Note: Gtk's lists use Left and Right too, and get them before us.
+        for widget in [self.tree_view, self.fixes_list.list_box, self.log_list.tree_view]:
+            widget.connect("key-press-event", self._on_key_press)
+
         self.tree_view.connect("row-activated", self._on_row_activated)
         self.tree_view.get_selection().connect("changed", self._on_selection_changed)
         self.paned.connect("size-allocate", self._on_paned_allocate)
@@ -166,22 +167,27 @@ class PartagazPanel(Gtk.Box):
         self._show_tab()
 
     def _on_key_press(self, widget, eve) -> bool:
-        if eve.keyval == Gdk.KEY_Escape:
-            self.close()
-            return True
+        pressed    = eve.state & Gtk.accelerator_get_default_mod_mask()
+        is_control = pressed == Gdk.ModifierType.CONTROL_MASK
+        is_plain   = not pressed and not self._is_log_shown()
 
-        is_tab     = eve.keyval in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab)
-        is_control = eve.state & Gdk.ModifierType.CONTROL_MASK
-        if is_tab and is_control:
-            self._switch_tab()
-            return True
+        match eve.keyval:
+            case Gdk.KEY_Escape:
+                self.close()
+            case Gdk.KEY_Left | Gdk.KEY_Right if is_control:
+                self._switch_tab()
+            case Gdk.KEY_Left if is_plain:
+                self.tree_view.grab_focus()
+            case Gdk.KEY_Right if is_plain:
+                # Note: Would otherwise go back to the first fix.
+                if self.tree_view.is_focus(): self.fixes_list.focus()
+            case Gdk.KEY_Tab | Gdk.KEY_ISO_Left_Tab:
+                # Note: Gtk would go from the findings to the editor, skipping the fixes.
+                if not is_control: self._switch_list()
+            case _:
+                return False
 
-        # Note: Gtk would go from the findings to the editor, skipping the fixes.
-        if is_tab:
-            self._switch_list()
-            return True
-
-        return False
+        return True
 
     def _on_key_release(self, widget, eve) -> bool:
         # Note: The editor toggles us on release too, so closing on press would

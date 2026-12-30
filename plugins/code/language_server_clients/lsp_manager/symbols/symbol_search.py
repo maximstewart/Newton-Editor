@@ -209,12 +209,29 @@ class ProjectSymbols(SymbolSearch):
     def _send(self, session, file, query: str) -> bool:
         return session.send( "_lsp_project_symbols", { "query": query } )
 
+    def _get_symbols(self, symbols: list[dict]) -> list[dict]:
+        # Note: Servers may also send what libraries define.
+        return sorted( super()._get_symbols(symbols), key = self._get_rank )
+
+    def _get_rank(self, symbol: dict) -> int:
+        """ The project's own go first, and what isn't in a file goes last. """
+        path = self._get_path(symbol)
+        if not path: return 2
+
+        return 0 if self._is_inside(path, self._request.root) else 1
+
+    def _get_path(self, symbol: dict) -> str:
+        return Gio.File.new_for_uri( symbol["uri"] ).get_path()
+
+    def _is_inside(self, path: str, root: str) -> bool:
+        return bool(root) and path.startswith(f"{root}{os.sep}")
+
     def _to_item(self, symbol: dict, root: str) -> dict:
         start = symbol["start"]
-        path  = Gio.File.new_for_uri( symbol["uri"] ).get_path()
+        path  = self._get_path(symbol)
         place = path or symbol["uri"]
 
-        if path and root and path.startswith(f"{root}{os.sep}"):
+        if path and self._is_inside(path, root):
             place = os.path.relpath(path, root)
 
         return {
