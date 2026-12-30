@@ -15,7 +15,7 @@ from .events import ReceivedFixesEvent, UpdatedDiagnosticsEvent
 from .navigator import Navigator
 from .finding import Finding
 from .findings import Findings
-from .partagaz_panel import PartagazPanel
+from .partagaz_panel import BINDING, PartagazPanel
 
 
 
@@ -32,16 +32,18 @@ class Plugin(PluginCode):
         self.panel: PartagazPanel = None
         self.command: Handler     = None
 
+        self._reported: set       = set()
         self._timeout_id: int     = None
 
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
         if isinstance(event, UpdatedDiagnosticsEvent):
             self.findings.update(event.source, event.uri, event.diagnostics)
+            self._reported.add( (event.source, event.uri) )
             self._queue_refresh()
         elif isinstance(event, ReceivedFixesEvent):
             finding = Finding(event.source, event.uri, event.diagnostic)
-            self.panel.fixes_menu.show_fixes(finding, event.fixes, event.message)
+            self.panel.fixes_list.show_fixes(finding, event.fixes, event.message)
 
     def load(self):
         Event_Factory.register_events( partagaz_events.__dict__.items() )
@@ -63,7 +65,7 @@ class Plugin(PluginCode):
             GLib.source_remove(self._timeout_id)
             self._timeout_id = None
 
-        self.panel.fixes_menu.tear_down()
+        self.panel.fixes_list.tear_down()
         self.panel.destroy()
 
         Event_Factory.unregister_events( partagaz_events.__dict__.items() )
@@ -74,8 +76,8 @@ class Plugin(PluginCode):
 
     def _setup_signals(self):
         self.navigator.set_event_hub(self.emit, self.emit_to)
-        self.panel.set_callbacks(self._on_select, self._on_menu)
-        self.panel.fixes_menu.set_callbacks(self._on_apply, self.panel.show_summary)
+        self.panel.set_callbacks(self._on_select, self.navigator.focus_view)
+        self.panel.fixes_list.set_callbacks(self._on_request_fixes, self._on_apply)
 
     def _manage_command(self, action: str):
         event = Event_Factory.create_event(
@@ -83,7 +85,7 @@ class Plugin(PluginCode):
             command_name = "toggle_partagaz",
             command      = self.command,
             binding_mode = "released",
-            binding      = "<Control>n"
+            binding      = BINDING
         )
         self.emit_to("source_views", event)
 
@@ -98,14 +100,15 @@ class Plugin(PluginCode):
 
     def _refresh(self) -> bool:
         self._timeout_id = None
-        self.panel.show_findings( self.findings.get_sorted() )
+        self.panel.show_findings( self.findings.get_sorted(), self._reported )
+        self._reported = set()
 
         return False
 
     def _on_select(self, finding: Finding):
         self._goto(finding)
 
-    def _on_menu(self, finding: Finding):
+    def _on_request_fixes(self, finding: Finding):
         event = Event_Factory.create_event(
             "request_fixes",
             source     = finding.source,

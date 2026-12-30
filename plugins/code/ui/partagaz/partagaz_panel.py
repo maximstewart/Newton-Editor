@@ -11,25 +11,28 @@ from gi.repository import Pango
 
 # Application imports
 from .finding import Finding, SEVERITIES
-from .fixes_menu import FixesMenu
+from .fixes_list import FixesList
 
 
 
-PANEL_HEIGHT: int = 220
+BINDING: str          = "<Control>n"
+PANEL_HEIGHT: int     = 220
+FINDINGS_SHARE: float = 0.66
 
 
 
 class PartagazPanel(Gtk.Box):
     """
-        Lists findings, worst on top. Enter or double click goes to one.
-        Right click or the menu key lists fixes for one.
+        Lists findings, worst on top, and fixes for the selected one beside them.
+        Enter or double click goes to a finding or applies a fix. Tab switches
+        between the lists. Escape closes.
     """
 
     def __init__(self):
         super(PartagazPanel, self).__init__()
 
         self._on_select: callable     = None
-        self._on_menu: callable       = None
+        self._on_close: callable      = None
         self._findings: list[Finding] = []
 
         self._setup_styling()
@@ -46,7 +49,8 @@ class PartagazPanel(Gtk.Box):
         self.set_hexpand(True)
 
     def _setup_signals(self):
-        ...
+        self.connect("key-press-event", self._on_key_press)
+        self.connect("key-release-event", self._on_key_release)
 
     def _subscribe_to_events(self):
         ...
@@ -60,7 +64,11 @@ class PartagazPanel(Gtk.Box):
         # Severity, color, message, origin, location, tooltip, Finding
         self.store      = Gtk.ListStore(str, str, str, str, str, str, object)
         self.tree_view  = Gtk.TreeView(model = self.store)
-        self.fixes_menu = FixesMenu()
+
+        self.paned      = Gtk.Paned()
+        fixes_box       = Gtk.Box(orientation = Gtk.Orientation.VERTICAL)
+        fixes_lbl       = Gtk.Label(label = "Fixes")
+        self.fixes_list = FixesList()
 
         self.title_lbl.set_xalign(0.0)
         self.title_lbl.set_ellipsize(Pango.EllipsizeMode.END)
@@ -72,27 +80,35 @@ class PartagazPanel(Gtk.Box):
         self.tree_view.append_column( self._create_column("Found By", 3) )
         self.tree_view.append_column( self._create_column("Location", 4) )
 
-        self.fixes_menu.attach_to_widget(self.tree_view, None)
-
-        self.scroll_win.set_size_request(-1, PANEL_HEIGHT)
         self.scroll_win.add(self.tree_view)
+
+        fixes_lbl.set_xalign(0.0)
+        fixes_lbl.set_margin_start(5)
+        fixes_box.add(fixes_lbl)
+        fixes_box.add(self.fixes_list)
+
+        # Note: Set as it would otherwise expand since the fixes do.
+        self.paned.set_vexpand(False)
+        self.paned.set_size_request(-1, PANEL_HEIGHT)
+        self.paned.pack1(self.scroll_win, True, False)
+        self.paned.pack2(fixes_box, True, False)
 
         header.pack_start(self.title_lbl, True, True, 5)
         header.pack_start(self.hide_bttn, False, False, 0)
 
         self.add(header)
-        self.add(self.scroll_win)
+        self.add(self.paned)
 
         self._setup_widget_signals()
 
         header.show_all()
-        self.scroll_win.show_all()
+        self.paned.show_all()
 
     def _setup_widget_signals(self):
-        self.hide_bttn.connect("clicked", lambda widget: self.hide())
+        self.hide_bttn.connect("clicked", lambda widget: self.close())
         self.tree_view.connect("row-activated", self._on_row_activated)
-        self.tree_view.connect("button-press-event", self._on_button_press)
-        self.tree_view.connect("popup-menu", self._on_popup_menu)
+        self.tree_view.get_selection().connect("changed", self._on_selection_changed)
+        self.paned.connect("size-allocate", self._on_paned_allocate)
 
     def _create_column(
         self, title: str, column_id: int, is_expanding: bool = False
@@ -114,75 +130,119 @@ class PartagazPanel(Gtk.Box):
     def _on_row_activated(self, tree_view, path: Gtk.TreePath, column):
         self._on_select( self.store[path][6] )
 
-    def _on_button_press(self, tree_view, eve) -> bool:
-        if not eve.triggers_context_menu(): return False
+    def _on_selection_changed(self, selection):
+        self._update_fixes()
 
-        target = tree_view.get_path_at_pos( int(eve.x), int(eve.y) )
-        if not target: return False
+    def _on_key_press(self, widget, eve) -> bool:
+        if eve.keyval == Gdk.KEY_Escape:
+            self.close()
+            return True
 
-        tree_view.grab_focus()
-        tree_view.set_cursor(target[0], None, False)
+        # Note: Gtk would go from the findings to the editor, skipping the fixes.
+        if eve.keyval in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
+            self._switch_list()
+            return True
 
-        x, y = tree_view.convert_bin_window_to_widget_coords( int(eve.x), int(eve.y) )
-        self._request_menu( self.store[ target[0] ][6], x, y )
+        return False
 
+    def _on_key_release(self, widget, eve) -> bool:
+        # Note: The editor toggles us on release too, so closing on press would
+        #       have it get the release and open us again.
+        keyval, modifiers = Gtk.accelerator_parse(BINDING)
+        pressed           = eve.state & Gtk.accelerator_get_default_mod_mask()
+        if not Gdk.keyval_to_lower(eve.keyval) == keyval or not pressed == modifiers:
+            return False
+
+        self.close()
         return True
 
-    def _on_popup_menu(self, tree_view) -> bool:
-        finding = self._get_selected()
-        if not finding: return False
+    def _switch_list(self):
+        if self.tree_view.is_focus():
+            self.fixes_list.focus()
+            return
 
-        path, column = tree_view.get_cursor()
-        area         = tree_view.get_cell_area(path, column)
-        x, y         = tree_view.convert_bin_window_to_widget_coords(
-            area.x, area.y + area.height
-        )
-        self._request_menu(finding, x, y)
+        self.tree_view.grab_focus()
 
-        return True
+    def _on_paned_allocate(self, paned, allocation):
+        paned.disconnect_by_func(self._on_paned_allocate)
+        GLib.idle_add( paned.set_position, int(allocation.width * FINDINGS_SHARE) )
 
-    def _request_menu(self, finding: Finding, x: int, y: int):
-        rect        = Gdk.Rectangle()
-        rect.x      = x
-        rect.y      = y
-        rect.width  = 1
-        rect.height = 1
-
-        self.show_message("Looking for fixes...")
-        self.fixes_menu.wait_for(finding, rect)
-        self._on_menu(finding)
-
-    def set_callbacks(self, on_select: callable, on_menu: callable):
+    def set_callbacks(self, on_select: callable, on_close: callable):
         self._on_select = on_select
-        self._on_menu   = on_menu
+        self._on_close  = on_close
 
     def toggle(self):
-        self.hide() if self.is_visible() else self.show()
+        self.close() if self.is_visible() else self.open()
+
+    def open(self):
+        self.show()
+
+        self._select( self._get_selected_index() or 0 )
+        self._update_fixes()
+        self.tree_view.grab_focus()
+
+    def close(self):
+        self.hide()
+
+        self.fixes_list.show_for(None)
+        self._on_close()
 
     def show_message(self, message: str):
         self.title_lbl.set_text(message)
 
-    def show_summary(self):
-        self.show_message( self._get_summary(self._findings) )
-
-    def show_findings(self, findings: list[Finding]):
+    def show_findings(self, findings: list[Finding], reported: set[tuple[str, str]]):
+        """ 'reported' has the source and uri of what was reported on since. """
         self.show_message( self._get_summary(findings) )
-        if findings == self._findings: return
 
+        selected = self._get_selected()
+        if not findings == self._findings:
+            self._replace_findings(findings)
+
+        # Note: A new report means the text changed, so listed fixes are outdated.
+        current = self._get_selected()
+        if current == selected and not self._is_reported(current, reported): return
+        self._update_fixes()
+
+    def _is_reported(self, finding: Finding, reported: set[tuple[str, str]]) -> bool:
+        return bool(finding) and (finding.source, finding.uri) in reported
+
+    def _replace_findings(self, findings: list[Finding]):
         selected       = self._get_selected()
+        index          = self._get_selected_index()
+        selection      = self.tree_view.get_selection()
         adjustment     = self.scroll_win.get_vadjustment()
         position       = adjustment.get_value()
         self._findings = findings
 
+        selection.handler_block_by_func(self._on_selection_changed)
         self.store.clear()
         for finding in findings:
             self.store.append( self._to_row(finding) )
 
         # Note: Servers resend as one types, which must not lose the user's place.
+        #       If it's gone then go on with what took its place.
         if selected in findings:
-            self.tree_view.get_selection().select_path( findings.index(selected) )
+            self._select( findings.index(selected) )
+        elif selected or self.is_visible():
+            self._select(index or 0)
 
+        selection.handler_unblock_by_func(self._on_selection_changed)
         GLib.idle_add(adjustment.set_value, position)
+
+    def _update_fixes(self):
+        if not self.is_visible(): return
+        self.fixes_list.show_for( self._get_selected() )
+
+    def _select(self, index: int):
+        if not len(self.store): return
+
+        # Note: Unlike selecting, this also has the arrow keys go on from there.
+        path = Gtk.TreePath( min(index, len(self.store) - 1) )
+        self.tree_view.set_cursor(path, None, False)
+
+    def _get_selected_index(self) -> int:
+        model, itr = self.tree_view.get_selection().get_selected()
+        return model.get_path(itr).get_indices()[0] if itr else None
 
     def _get_selected(self) -> Finding:
         model, itr = self.tree_view.get_selection().get_selected()

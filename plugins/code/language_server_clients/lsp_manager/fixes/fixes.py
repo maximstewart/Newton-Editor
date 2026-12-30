@@ -1,4 +1,5 @@
 # Python imports
+from dataclasses import replace
 
 # Lib imports
 
@@ -28,6 +29,8 @@ class Fixes:
         self._locations_ui        = locations_ui
         self._emit: callable      = None
         self._request: FixRequest = None
+        # Note: Kept apart as listing fixes goes on while one is being applied.
+        self._running: FixRequest = None
 
 
     def set_event_hub(self, emit: callable):
@@ -50,7 +53,7 @@ class Fixes:
         session.documents.flush()
 
         self._request.versions = dict(session.client.doc_vers)
-        self._send("_lsp_code_action", {
+        self._send(self._request, "_lsp_code_action", {
             "uri":        event.uri,
             "diagnostic": event.diagnostic
         })
@@ -58,16 +61,17 @@ class Fixes:
     def apply(self, session, fix: dict):
         if not self._request or not self._request.session is session: return
 
+        self._running = replace(self._request, message_id = -1)
         if fix.get("edit") or fix.get("command"):
             self._run(fix)
             return
 
-        self._send("_lsp_resolve_code_action", fix)
+        self._send(self._running, "_lsp_resolve_code_action", fix)
 
     def apply_server_edit(self, session, edit: dict) -> str:
         """ For edits made by a command. Returns why not if it can't be applied. """
-        request = self._request
-        if not request or not request.session is session or not request.is_command_sent:
+        running = self._running
+        if not running or not running.session is session or not running.is_command_sent:
             return "The user didn't ask for it"
 
         reason = self._apply_edit(edit)
@@ -77,12 +81,15 @@ class Fixes:
 
     def handle_response(self, session, method: str, response):
         """ Only the last request matters as the user has moved on from others. """
-        request = self._request
+        is_list = method == "textDocument/codeAction"
+        request = self._request if is_list else self._running
         if not request or not request.session is session: return
         if not request.message_id == response.id:         return
 
-        # Note: A command's result says nothing as its edits were sent separately.
-        if method == "workspace/executeCommand": return
+        if method == "workspace/executeCommand":
+            # Note: Its edits were sent separately, and no more are to come.
+            self._running = None
+            return
 
         if method == "codeAction/resolve":
             self._run(response.result or {})
@@ -92,11 +99,11 @@ class Fixes:
             [ self._to_fix(session, action) for action in response.result or [] ]
         )
 
-    def _send(self, method: str, data: dict):
-        session = self._request.session
+    def _send(self, request: FixRequest, method: str, data: dict):
+        session = request.session
         if not session.send(method, data): return
 
-        self._request.message_id = session.client._message_id
+        request.message_id = session.client._message_id
 
     def _send_fixes(self, fixes: list[dict], message: str = ""):
         # Note: Partagaz registers this, and can be unloaded before we get an answer.
@@ -134,7 +141,7 @@ class Fixes:
         return bool( provider.get("resolveProvider") ) and "data" in action
 
     def _run(self, fix: dict):
-        session = self._request.session
+        session = self._running.session
         command = self._get_command(fix)
 
         if not fix.get("edit") and not command:
@@ -154,12 +161,12 @@ class Fixes:
         if not command: return
 
         # Note: The server makes a command's edits by asking us to apply them.
-        self._request.is_command_sent = True
-        self._send("_lsp_execute_command", command)
+        self._running.is_command_sent = True
+        self._send(self._running, "_lsp_execute_command", command)
 
     def _apply_edit(self, edit: dict) -> str:
         """ Returns why not if it can't be applied. """
-        documents = self._request.session.documents
+        documents = self._running.session.documents
         edits     = self._get_edits(edit)
         if edits is None: return "it creates, renames, or deletes files"
 
@@ -185,7 +192,7 @@ class Fixes:
         documents.flush()
 
         # Note: A command can send more than one edit, each based on the last.
-        self._request.versions = dict(self._request.session.client.doc_vers)
+        self._running.versions = dict(self._running.session.client.doc_vers)
 
         return ""
 
@@ -204,9 +211,9 @@ class Fixes:
         return edits
 
     def _is_outdated(self, file) -> bool:
-        session = self._request.session
+        session = self._running.session
         uri     = session.documents.get_uri(file)
-        version = self._request.versions.get(uri)
+        version = self._running.versions.get(uri)
 
         # Note: No version means that it was opened after, so it's as it is on disk.
         if version is None: return False

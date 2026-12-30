@@ -46,6 +46,10 @@ class Navigator:
         GLib.idle_add(self._move_cursor, view, view.get_buffer(), finding.start)
         return True
 
+    def focus_view(self):
+        view = self._get_active_view()
+        if view: view.grab_focus()
+
     def _get_active_view(self):
         event = Event_Factory.create_event("get_active_view")
         self._emit_to("source_views", event)
