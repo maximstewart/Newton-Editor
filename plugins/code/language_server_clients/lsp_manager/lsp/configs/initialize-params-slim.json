@@ -10,6 +10,8 @@
     "rootUri": "pathlib.Path(repository_absolute_path).as_uri()",
     "capabilities": {
         "workspace": {
+            "applyEdit": true,
+            "executeCommand": {},
             "workspaceEdit": {
                 "documentChanges": true
             }

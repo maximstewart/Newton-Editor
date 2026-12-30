@@ -44,6 +44,7 @@ class Session:
 
         self.capabilities: dict      = {}
         self.registered: set[str]    = set()
+        self.commands: set[str]      = set()
 
         self._on_response: callable  = None
         self._on_closed: callable    = None
@@ -71,6 +72,11 @@ class Session:
         return bool( self.capabilities.get(feature.capability) ) \
             or feature.method in self.registered
 
+    def can_run(self, command: str) -> bool:
+        """ Some commands are meant for the editor, which the server can't run. """
+        provider = self.capabilities.get("executeCommandProvider") or {}
+        return command in self.commands or command in provider.get("commands", [])
+
     def start(self):
         self.client.start_client()
         self._await_connection()
@@ -87,6 +93,12 @@ class Session:
             return False
 
         return self._call(method, data)
+
+    def reply(self, request_id: int | str, result: any = None):
+        self._call("send_response", request_id, result)
+
+    def reply_error(self, request_id: int | str, code: int, message: str):
+        self._call("send_error_response", request_id, code, message)
 
     def close(self):
         if self.state in [SessionState.CLOSING, SessionState.CLOSED]: return
@@ -166,6 +178,7 @@ class Session:
         # Note: Also sent on reconnect, where the server has forgotten everything.
         self.documents.reset()
         self.registered.clear()
+        self.commands.clear()
         self.state = SessionState.INITIALIZING
         self._set_timeout(INITIALIZE_TIMEOUT, self._on_initialize_timeout)
         self._call("send_initialize_message")

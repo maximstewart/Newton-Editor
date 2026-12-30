@@ -48,6 +48,33 @@ class ClientNotification(object):
         self.params  = params
 
 @dataclass
+class ClientResponse(object):
+    def __init__(self, id: int | str, result: any):
+        """
+        Constructs a new Client Response instance.
+
+        :param id: The id of the server's request being answered.
+        :param result: The answer. May be None.
+        """
+        self.jsonrpc = "2.0"
+        self.id      = id
+        self.result  = result
+
+@dataclass
+class ClientErrorResponse(object):
+    def __init__(self, id: int | str, code: int, message: str):
+        """
+        Constructs a new Client Error Response instance.
+
+        :param id: The id of the server's request being turned down.
+        :param int code: The JSON-RPC error code.
+        :param str message: Why it was turned down.
+        """
+        self.jsonrpc = "2.0"
+        self.id      = id
+        self.error   = { "code": code, "message": message }
+
+@dataclass
 class LSPResponseRequest(object):
         """
         Constructs a new LSP Response Request instance.

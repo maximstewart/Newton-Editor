@@ -181,6 +181,15 @@ class LSPClientEvents:
     def _lsp_resolve_code_action(self, code_action: dict):
         self.send_request( "codeAction/resolve", code_action )
 
+    def _lsp_execute_command(self, command: dict):
+        method = "workspace/executeCommand"
+        params = {
+            "command":   command["command"],
+            "arguments": command.get("arguments") or []
+        }
+
+        self.send_request( method, params )
+
     def _lsp_java_class_file_contents(self, uri: str):
         method = "java/classFileContents"
         params = {

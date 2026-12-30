@@ -6,7 +6,8 @@
 from ..config import get_lsp_init_config
 from ..dto.code.lsp.lsp_messages import get_message_str
 from ..dto.code.lsp.lsp_message_structs import \
-    LSPResponseTypes, ClientRequest, ClientNotification
+    LSPResponseTypes, ClientRequest, ClientNotification, \
+    ClientResponse, ClientErrorResponse
 from .lsp_client_websocket import LSPClientWebsocket
 
 
@@ -47,6 +48,12 @@ class LSPClient(LSPClientWebsocket):
         self._message_id += 1
         self._event_history[self._message_id] = method
         self._send_message( ClientRequest(self._message_id, method, params) )
+
+    def send_response(self, request_id: int | str, result: any):
+        self._send_message( ClientResponse(request_id, result) )
+
+    def send_error_response(self, request_id: int | str, code: int, message: str):
+        self._send_message( ClientErrorResponse(request_id, code, message) )
 
     def get_event_by_id(self, message_id: int) -> str:
         if not message_id in self._event_history: return

@@ -58,11 +58,22 @@ class Fixes:
     def apply(self, session, fix: dict):
         if not self._request or not self._request.session is session: return
 
-        if fix.get("edit"):
-            self._apply_edit(fix)
+        if fix.get("edit") or fix.get("command"):
+            self._run(fix)
             return
 
         self._send("_lsp_resolve_code_action", fix)
+
+    def apply_server_edit(self, session, edit: dict) -> str:
+        """ For edits made by a command. Returns why not if it can't be applied. """
+        request = self._request
+        if not request or not request.session is session or not request.is_command_sent:
+            return "The user didn't ask for it"
+
+        reason = self._apply_edit(edit)
+        if reason: self._show_failure(reason)
+
+        return reason
 
     def handle_response(self, session, method: str, response):
         """ Only the last request matters as the user has moved on from others. """
@@ -70,8 +81,11 @@ class Fixes:
         if not request or not request.session is session: return
         if not request.message_id == response.id:         return
 
+        # Note: A command's result says nothing as its edits were sent separately.
+        if method == "workspace/executeCommand": return
+
         if method == "codeAction/resolve":
-            self._apply_edit(response.result or {})
+            self._run(response.result or {})
             return
 
         self._send_fixes(
@@ -98,12 +112,17 @@ class Fixes:
     def _to_fix(self, session, action: dict) -> dict:
         if action.get("disabled"): return action
 
-        # Note: Commands are run by the server, which then asks us to make the
-        #       edits. We can't reply to servers yet so those can't be offered.
-        is_usable = action.get("edit") or self._is_resolvable(session, action)
-        if is_usable and not action.get("command"): return action
+        command   = self._get_command(action)
+        is_usable = action.get("edit") or command or self._is_resolvable(session, action)
+        if is_usable and (not command or session.can_run( command["command"] )):
+            return action
 
-        return { **action, "disabled": { "reason": "not supported yet" } }
+        return { **action, "disabled": { "reason": "not supported" } }
+
+    def _get_command(self, action: dict) -> dict:
+        """ Servers may send a command by itself or as a part of a CodeAction. """
+        command = action.get("command")
+        return action if isinstance(command, str) else command
 
     def _is_resolvable(self, session, action: dict) -> bool:
         provider = session.capabilities.get("codeActionProvider")
@@ -111,29 +130,43 @@ class Fixes:
 
         return bool( provider.get("resolveProvider") ) and "data" in action
 
-    def _apply_edit(self, fix: dict):
-        if not fix.get("edit") or fix.get("command"):
-            self._show_failure("this kind of fix isn't supported yet")
+    def _run(self, fix: dict):
+        session = self._request.session
+        command = self._get_command(fix)
+
+        if not fix.get("edit") and not command:
+            self._show_failure("the server didn't say what to change")
             return
 
-        documents = self._request.session.documents
-        edits     = self._get_edits( fix["edit"] )
-        if edits is None:
-            self._show_failure("it creates, renames, or deletes files")
+        if command and not session.can_run( command["command"] ):
+            self._show_failure("this kind of fix isn't supported")
             return
+
+        if fix.get("edit"):
+            reason = self._apply_edit( fix["edit"] )
+            if reason:
+                self._show_failure(reason)
+                return
+
+        if not command: return
+
+        # Note: The server makes a command's edits by asking us to apply them.
+        self._request.is_command_sent = True
+        self._send("_lsp_execute_command", command)
+
+    def _apply_edit(self, edit: dict) -> str:
+        """ Returns why not if it can't be applied. """
+        documents = self._request.session.documents
+        edits     = self._get_edits(edit)
+        if edits is None: return "it creates, renames, or deletes files"
 
         # Note: All must be known to be fine before changing any.
         targets = []
         documents.flush()
         for uri, text_edits in edits.items():
             file = documents.get_file(uri)
-            if not file:
-                self._show_failure(f"it also changes a file that isn't open: {uri}")
-                return
-
-            if self._is_outdated(file):
-                self._show_failure("the file has changed since, try again")
-                return
+            if not file: return f"it also changes a file that isn't open: {uri}"
+            if self._is_outdated(file): return "the file has changed since, try again"
 
             targets.append( (file, text_edits) )
 
@@ -141,13 +174,17 @@ class Fixes:
             for file, text_edits in targets:
                 TextEdits(text_edits).apply(file.buffer)
         except TextEditsException as e:
-            self._show_failure( str(e) )
-            return
+            return str(e)
 
         # Note: Sent right away so that the server's findings catch up, and so
         #       that the edit isn't taken for typing, which pops up completion.
         documents.cancel_completion()
         documents.flush()
+
+        # Note: A command can send more than one edit, each based on the last.
+        self._request.versions = dict(self._request.session.client.doc_vers)
+
+        return ""
 
     def _get_edits(self, edit: dict) -> dict[str, list[dict]]:
         """ Returns None if it does more than change text. """

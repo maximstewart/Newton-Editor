@@ -14,8 +14,15 @@ from .lsp.config import get_file_uri
 from .lsp.dto.code.lsp.lsp_message_structs import \
     LSPResponseRequest, LSPResponseNotification, LSPIDResponseNotification
 from .response_handlers import ResponseRegistry
+from .server_requests import ServerRequests
 from .session import Session, SessionManager
 from .ui import Dialog, LocationsDialog
+
+
+
+FIX_METHODS: list[str] = [
+    "textDocument/codeAction", "codeAction/resolve", "workspace/executeCommand"
+]
 
 
 
@@ -35,6 +42,7 @@ class LSPManager(ControllerBase):
         self.sessions: SessionManager   = SessionManager()
         self.diagnostics: Diagnostics   = Diagnostics()
         self.fixes: Fixes               = Fixes(self.locations)
+        self.requests: ServerRequests   = ServerRequests(self.fixes)
         self.registry: ResponseRegistry = ResponseRegistry(
             provider, self.locations, self.diagnostics
         )
@@ -155,7 +163,7 @@ class LSPManager(ControllerBase):
             return
 
         if isinstance(response, LSPIDResponseNotification):
-            self._handle_server_request(session, response)
+            self.requests.handle(session, response)
             return
 
         if not isinstance(response, LSPResponseRequest): return
@@ -164,7 +172,7 @@ class LSPManager(ControllerBase):
         if method == "textDocument/completion" and not self._is_completion_wanted(session):
             return
 
-        if method in ["textDocument/codeAction", "codeAction/resolve"]:
+        if method in FIX_METHODS:
             self.fixes.handle_response(session, method, response)
             return
 
@@ -176,13 +184,6 @@ class LSPManager(ControllerBase):
             session.capabilities = (response.result or {}).get("capabilities") or {}
             session.set_ready()
             self._open_loaded_files(session)
-
-    def _handle_server_request(self, session: Session, request: LSPIDResponseNotification):
-        # Note: The client can't reply to the server, so only take note of what it offers.
-        if not request.method == "client/registerCapability": return
-
-        for registration in request.params.get("registrations", []):
-            session.registered.add( registration.get("method") )
 
     def _is_completion_wanted(self, session: Session) -> bool:
         uri = session.documents.completion_uri
