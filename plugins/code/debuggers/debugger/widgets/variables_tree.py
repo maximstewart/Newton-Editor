@@ -14,9 +14,9 @@ from ..dto import Variable, VariableCallbacks
 
 
 
-MAX_VALUE: int     = 500
-MAX_VARIABLES: int = 1000
-WATCHES: str       = "Watches"
+MAX_VALUE: int  = 500
+TYPE_WIDTH: int = 18
+WATCHES: str    = "Watches"
 
 
 
@@ -88,6 +88,10 @@ class VariablesTree(Gtk.ScrolledWindow):
         if is_expanding:
             renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
             self.value_renderer = renderer
+        elif title == "Type":
+            # Note: Those of C++ can be hundreds of characters long.
+            renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
+            renderer.set_property("width-chars", TYPE_WIDTH)
 
         column.set_expand(is_expanding)
         column.set_resizable(True)
@@ -108,8 +112,9 @@ class VariablesTree(Gtk.ScrolledWindow):
         for index, scope in enumerate(scopes):
             itr = self._add(None, scope)
 
-            is_first = index == 0 and not scope.is_expensive
-            if self._expanded.get( (scope.name,), is_first ): self._expand(itr)
+            # Note: Not every server tells which ones are local.
+            is_shown = scope.is_local or index == 0 and not scope.is_expensive
+            if self._expanded.get( (scope.name,), is_shown ): self._expand(itr)
 
         # Note: Last, as the variables of the frame matter the most.
         for expression, row in rows.items():
@@ -191,17 +196,12 @@ class VariablesTree(Gtk.ScrolledWindow):
 
         parent      = self.store.get_iter( row.get_path() )
         placeholder = self.store.iter_children(parent)
-        shown       = variables[:MAX_VARIABLES]
 
-        for variable in shown:
+        for variable in variables:
             self._add(parent, variable)
 
         if not variables:
             self.store.append(parent, [ "Nothing", "", "", "", None ])
-        elif len(variables) > len(shown):
-            self.store.append(
-                parent, [ f"{len(variables) - len(shown)} more...", "", "", "", None ]
-            )
 
         # Note: Last, as Gtk closes a row that has nothing inside.
         self.store.remove(placeholder)
@@ -274,7 +274,9 @@ class VariablesTree(Gtk.ScrolledWindow):
         variable = self._get_selected()
         if not variable: return False
 
-        self._create_menu(variable).popup_at_pointer(eve)
+        menu = self._create_menu(variable)
+        if menu.get_children(): menu.popup_at_pointer(eve)
+
         return True
 
     def _create_menu(self, variable: Variable) -> Gtk.Menu:

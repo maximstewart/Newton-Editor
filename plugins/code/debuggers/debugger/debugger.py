@@ -174,6 +174,9 @@ class Debugger:
         if action == "stop":  self.launcher.stop()
 
     def _run(self, adapter: Adapter, config: RunConfig):
+        if adapter.get("needs_terminal", False):
+            config.terminal = self.panel.console.open_terminal()
+
         self._is_outdated = False
         self.session      = Session(adapter, config)
 

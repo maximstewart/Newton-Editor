@@ -47,8 +47,10 @@ class DAPClient:
 
         self._read_messages()
 
-    def request(self, command: str, arguments: dict = None, on_response: callable = None):
-        """ 'on_response' gets the body, and an error or an empty text. """
+    def request(
+        self, command: str, arguments: dict = None, on_response: callable = None
+    ) -> int:
+        """ 'on_response' gets the body, and an error or an empty text. Returns an id. """
         self._sequence += 1
         if on_response: self._waiting[self._sequence] = on_response
 
@@ -58,6 +60,8 @@ class DAPClient:
             "command":   command,
             "arguments": arguments or {}
         })
+
+        return self._sequence
 
     def respond(self, request: dict, body: dict = None, error: str = ""):
         self._sequence += 1

@@ -5,16 +5,17 @@ import os
 
 # Application imports
 from ..client import DAPClient
-from ..dto import Breakpoint, ExceptionFilter
+from ..dto import Adapter, Breakpoint, ExceptionFilter
 
 
 
 class BreakpointSync:
     """ Keeps the server's breakpoints matched to ours. """
 
-    def __init__(self, client: DAPClient, capabilities: dict):
+    def __init__(self, adapter: Adapter, client: DAPClient, capabilities: dict):
         super(BreakpointSync, self).__init__()
 
+        self._adapter: Adapter                   = adapter
         self._client: DAPClient                  = client
         self._capabilities: dict                 = capabilities
         self._files: dict[str, list[Breakpoint]] = {}
@@ -49,13 +50,16 @@ class BreakpointSync:
         if self._is_configured: self._send_exceptions()
 
     def get_filters(self) -> list[ExceptionFilter]:
+        filters = self._capabilities.get("exceptionBreakpointFilters") or []
+        kinds   = self._adapter.get( "exception_kinds", [ item["filter"] for item in filters ] )
+
         return [
             ExceptionFilter(
                 id         = item["filter"],
                 label      = item.get("label") or item["filter"],
                 is_enabled = self._exceptions.get( item["filter"], item.get("default", False) )
             )
-            for item in self._capabilities.get("exceptionBreakpointFilters") or []
+            for item in filters if item["filter"] in kinds
         ]
 
     def set_target(self, path: str, line: int):
@@ -133,7 +137,7 @@ class BreakpointSync:
         ]:
             if value and self._capabilities.get(capability): data[name] = value
 
-        return data
+        return self._adapter.get("adapt_breakpoint", lambda breakpoint: breakpoint)(data)
 
     def _update(self, breakpoint: Breakpoint, result: dict):
         breakpoint.server_id   = result.get("id")

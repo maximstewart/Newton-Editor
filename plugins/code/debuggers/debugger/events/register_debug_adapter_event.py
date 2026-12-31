@@ -14,13 +14,26 @@ class RegisterDebugAdapterEvent(CodeEvent):
         Adds a language that can be debugged.
 
         The handler needs these. A config has 'name', 'program', 'arguments',
-        'folder', and 'environment'.
+        'folder', 'environment', and 'terminal'.
             get_default_config(file, root): Returns a dict of what to set in the
                 config to debug the file, or 'error' with why it can't be.
             get_server(config):             Returns a dict with a 'command' that
                 speaks the Debug Adapter Protocol, or a 'host' and 'port', or an
                 'error' with what the user must do to have it.
             get_launch_arguments(config):   Returns the server's launch arguments.
+
+        It can also have these, for servers that need it.
+            needs_terminal:   'True' has 'terminal' be the path of one to run the
+                program in. Else the server must ask us to run the program.
+            evaluate_context: What to ask for if the user evaluates something.
+            exception_kinds:  The filters to offer, if not all of them.
+            adapt_breakpoint(breakpoint):  Returns what to send to the server.
+            adapt_output(category, text):  Returns what to show in the console.
+            get_stop_query(reason):        Returns what to evaluate to know more
+                about a stop, or an empty text.
+            describe_stop(call, value):    Returns what to show about a stop, or an
+                empty text. Gets the name of the latest call, and the query's value.
+            describe_end(exit_code):       Same, but for the end of the program.
     """
     name: str             = ""
     title: str            = ""

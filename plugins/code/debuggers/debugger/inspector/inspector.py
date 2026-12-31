@@ -132,11 +132,12 @@ class Inspector:
 
             self._result       = variable
             # Note: Statements don't have a value.
-            self._result.value = variable.value or "Done"
+            if not variable.reference: self._result.value = variable.value or "Done"
             # Note: It could have changed something.
             self._refresh()
 
-        self._session.lookup.evaluate(expression, "repl", on_variable)
+        context = self._session.adapter.get("evaluate_context", "repl")
+        self._session.lookup.evaluate(expression, context, on_variable)
 
     def _watch(self, expression: str):
         self._projects.watch(expression)

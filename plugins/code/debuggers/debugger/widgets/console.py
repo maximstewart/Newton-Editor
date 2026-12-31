@@ -25,6 +25,7 @@ class Console(Gtk.ScrolledWindow):
         super(Console, self).__init__()
 
         self._on_ended: callable = None
+        self._terminal_id: int   = None
 
         self._setup_styling()
         self._setup_signals()
@@ -57,6 +58,7 @@ class Console(Gtk.ScrolledWindow):
 
     def _setup_widget_signals(self):
         self.terminal.connect("child-exited", self._on_child_exited)
+        self.connect("destroy", lambda widget: self._close_terminal())
 
     def clear(self):
         self.terminal.reset(True, True)
@@ -71,6 +73,7 @@ class Console(Gtk.ScrolledWindow):
             exit code.
         """
         self._on_ended = on_ended
+        self._close_terminal()
 
         environment = { **os.environ, "TERM": "xterm-256color" }
         for name, value in (command.get("env") or {}).items():
@@ -89,6 +92,26 @@ class Console(Gtk.ScrolledWindow):
             GLib.SpawnFlags.SEARCH_PATH,
             None, None, -1, None, on_spawned, None
         )
+
+    def open_terminal(self) -> str:
+        """ Returns the path of a terminal that someone else runs a program in. """
+        self._close_terminal()
+
+        pty  = Vte.Pty.new_sync(Vte.PtyFlags.DEFAULT, None)
+        path = os.ptsname( pty.get_fd() )
+
+        # Note: It counts as closed while nobody has it open, such as before the
+        #       program starts.
+        self._terminal_id = os.open(path, os.O_RDWR | os.O_NOCTTY)
+        self.terminal.set_pty(pty)
+
+        return path
+
+    def _close_terminal(self):
+        if self._terminal_id is None: return
+
+        os.close(self._terminal_id)
+        self._terminal_id = None
 
     def _on_child_exited(self, terminal, status: int):
         if not self._on_ended: return

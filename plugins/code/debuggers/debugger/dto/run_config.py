@@ -17,3 +17,5 @@ class RunConfig:
     environment: dict[str, str] = field( default_factory = dict )
     # Note: Runs before the program, if there is one.
     build: str                  = ""
+    # Note: The path of one, if the server wants to have it.
+    terminal: str               = ""

@@ -9,7 +9,9 @@ from gi.repository import GLib
 
 # Application imports
 from ..client import DAPClient
-from ..dto import Adapter, Breakpoint, Frame, RunConfig, SessionCallbacks, SessionState
+from ..dto import (
+    Adapter, Breakpoint, Frame, RunConfig, SessionCallbacks, SessionState, Variable
+)
 from .breakpoint_sync import BreakpointSync
 from .lookup import Lookup
 from .stop_guard import StopGuard
@@ -25,7 +27,8 @@ REASONS: dict[str, str] = {
     "step":                "after a step",
     "pause":               "as asked",
     "entry":               "at the start",
-    "goto":                "after a jump"
+    "goto":                "after a jump",
+    "signal":              "by a signal"
 }
 
 
@@ -49,12 +52,14 @@ class Session:
         self._capabilities: dict          = {}
         self._guard: StopGuard            = StopGuard()
         self._is_stopping: bool           = False
+        # Note: Only until it's known what to tell about the stop.
+        self._stop_reason: str            = ""
         self._exit_code: int              = None
         self._process_id: int             = None
         self._terminal_id: int            = None
         self._stop_timeout_id: int        = None
 
-        self.breakpoints: BreakpointSync  = BreakpointSync(self._client, self._capabilities)
+        self.breakpoints: BreakpointSync  = BreakpointSync(adapter, self._client, self._capabilities)
         self.lookup: Lookup               = Lookup(self._client, self._guard, self._capabilities)
 
         self._client.set_callbacks(self._on_event, self._on_request, self._on_lost)
@@ -90,6 +95,7 @@ class Session:
                 "linesStartAt1":                True,
                 "columnsStartAt1":              True,
                 "supportsVariableType":         True,
+                "supportsVariablePaging":       True,
                 "supportsRunInTerminalRequest": True
             },
             self._on_initialize
@@ -243,7 +249,10 @@ class Session:
 
     def _on_output(self, body: dict):
         if body.get("category") == "telemetry": return
-        self._callbacks.on_output( body.get("output") or "" )
+
+        text  = body.get("output") or ""
+        adapt = self.adapter.get("adapt_output", lambda category, text: text)
+        self._callbacks.on_output( adapt( body.get("category", ""), text ) )
 
     def _on_stopped(self, body: dict):
         reason = body.get("reason", "")
@@ -259,6 +268,7 @@ class Session:
         else:
             text = f"Stopped {REASONS.get(reason, reason)}"
 
+        self._stop_reason = reason
         self._set_state(SessionState.STOPPED, text)
         self._request_threads()
 
@@ -293,12 +303,33 @@ class Session:
 
             self.frames = [ self._to_frame(frame) for frame in body.get("stackFrames") or [] ]
             self._callbacks.on_frames()
+            self._describe_stop()
 
         self._client.request(
             "stackTrace",
             { "threadId": thread_id, "startFrame": 0, "levels": MAX_FRAMES },
             self._guard.wrap(on_body)
         )
+
+    def _describe_stop(self):
+        """ Some servers tell little about why, but can be asked. """
+        reason            = self._stop_reason
+        self._stop_reason = ""
+        describe          = self.adapter.get("describe_stop", None)
+        if not reason or not describe or not self.frames: return
+
+        call  = self.frames[0].name
+        query = self.adapter.get("get_stop_query", lambda reason: "")(reason)
+
+        def on_variable(variable: Variable):
+            text = describe(call, variable.value)
+            if text: self._set_state(self.state, text)
+
+        if not query:
+            on_variable( Variable() )
+            return
+
+        self.lookup.evaluate(query, "watch", on_variable)
 
     def _to_frame(self, frame: dict) -> Frame:
         return Frame(
@@ -327,7 +358,8 @@ class Session:
         if self._is_stopping:       return "Stopped"
         if self._exit_code is None: return "Ended"
 
-        return f"Ended with exit code {self._exit_code}"
+        text = self.adapter.get("describe_end", lambda exit_code: "")(self._exit_code)
+        return text or f"Ended with exit code {self._exit_code}"
 
     def _end(self, message: str):
         if self._stop_timeout_id:
