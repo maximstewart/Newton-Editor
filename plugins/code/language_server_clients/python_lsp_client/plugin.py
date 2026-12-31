@@ -11,8 +11,6 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 
 from plugins.plugin_types import PluginCode
 
-from .response_handler import PythonHandler
-
 
 
 LANG_ID: str      = "python"
@@ -36,9 +34,35 @@ class Plugin(PluginCode):
             )
         ):
             self._fix_type(event.file)
+            return
+
+        # Note: The LSP manager registers its events, so they only exist while it's loaded.
+        if not hasattr(Code_Event_Types, "RequestLspClientsEvent"): return
+        if isinstance(event, Code_Event_Types.RequestLspClientsEvent):
+            self._register_client()
 
     def load(self):
-        dirPth = path.dirname( path.realpath(__file__) ) 
+        if hasattr(Code_Event_Types, "RegisterLspClientEvent"):
+            self._register_client()
+
+        self._fix_loaded_files()
+
+    def unload(self):
+        if not hasattr(Code_Event_Types, "UnregisterLspClientEvent"): return
+
+        event  = Event_Factory.create_event("unregister_lsp_client",
+            lang_id = LANG_ID
+        )
+        self.emit_to("lsp_manager", event)
+
+    def run(self):
+        ...
+
+    def _register_client(self):
+        # Note: They build on the LSP manager's code, so it has to be loaded first.
+        from .response_handler import PythonHandler
+
+        dirPth = path.dirname( path.realpath(__file__) )
         with open(f"{dirPth}/config/lsp-server-config.json", "r") as f:
             config = f.read()
             event  = Event_Factory.create_event("register_lsp_client",
@@ -47,17 +71,6 @@ class Plugin(PluginCode):
                 handler     = PythonHandler
             )
             self.emit_to("lsp_manager", event)
-
-        self._fix_loaded_files()
-
-    def unload(self):
-        event  = Event_Factory.create_event("unregister_lsp_client",
-            lang_id = LANG_ID
-        )
-        self.emit_to("lsp_manager", event)
-
-    def run(self):
-        ...
 
     def _fix_loaded_files(self):
         event = Event_Factory.create_event("get_files")

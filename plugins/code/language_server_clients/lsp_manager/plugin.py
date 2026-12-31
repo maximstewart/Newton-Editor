@@ -1,6 +1,9 @@
 # Python imports
 
 # Lib imports
+import gi
+
+from gi.repository import GLib
 
 # Application imports
 from libs.controllers.controller_manager import ControllerManagerException
@@ -82,7 +85,15 @@ class Plugin(PluginCode):
         self.commands    = []
 
     def run(self):
-        ...
+        # Note: Queued as clients that load along with us might not be done yet.
+        GLib.idle_add(self._request_clients)
+
+    def _request_clients(self) -> bool:
+        # Note: We could have been unloaded by now, or refused to load.
+        if self.lsp_manager:
+            self.emit( Event_Factory.create_event("request_lsp_clients") )
+
+        return False
 
     def _manage_commands(self, action: str):
         for command in self.commands:
