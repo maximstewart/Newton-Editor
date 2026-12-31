@@ -37,6 +37,7 @@ class ProgramSetup:
         self._server: LanguageServer = server
         self._path: str              = config.program
         self._line: int              = config.line
+        self._is_attached: bool      = config.is_attached()
         # Note: The path of its jar, if it's about tests.
         self._junit: str             = ""
         self._program: JavaProgram   = JavaProgram()
@@ -48,6 +49,11 @@ class ProgramSetup:
         self._on_done = on_done
 
     def start(self):
+        if self._is_attached:
+            # Note: It's built already.
+            self._update_settings()
+            return
+
         self._ask( "resolveMainMethod", [ Path(self._path).as_uri() ], self._on_main )
 
     def _on_main(self, found: list[dict]):
@@ -128,6 +134,9 @@ class ProgramSetup:
         self._program.module_paths, self._program.class_paths = paths
         if self._junit: self._add_junit()
 
+        self._update_settings()
+
+    def _update_settings(self):
         self._ask( "updateDebugSettings", [ self._get_settings() ], self._on_settings )
 
     def _get_settings(self) -> str:

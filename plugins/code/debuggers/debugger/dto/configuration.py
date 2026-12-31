@@ -19,3 +19,5 @@ class Configuration:
     # Note: Has a 'NAME=value' per line.
     environment: str = ""
     build: str       = ""
+    # Note: Of a program that runs already. The rest is about starting one.
+    address: str     = ""

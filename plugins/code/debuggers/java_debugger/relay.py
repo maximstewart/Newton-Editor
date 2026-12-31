@@ -20,13 +20,16 @@ END_TIMEOUT = 5
 
 
 
-def end_program(connection):
-    """ We only stop hearing from Newton if it's gone, which the program would outlive. """
+def end_session(connection):
+    """
+        We only stop hearing from Newton if it's gone, which the program would outlive.
+        One that ran before it has to go on, though.
+    """
     data = json.dumps({
         "seq":       1000000,
         "type":      "request",
         "command":   "disconnect",
-        "arguments": { "terminateDebuggee": True }
+        "arguments": { "terminateDebuggee": sys.argv[2] == "terminate" }
     }).encode()
 
     try:
@@ -40,7 +43,7 @@ def send_input(connection):
     while data := os.read(0, 65536):
         connection.sendall(data)
 
-    end_program(connection)
+    end_session(connection)
 
 def main():
     connection = socket.create_connection( ("127.0.0.1", int( sys.argv[1] )) )

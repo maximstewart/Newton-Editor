@@ -1,6 +1,7 @@
 # Python imports
 import json
 import subprocess
+from pathlib import Path
 
 # Lib imports
 import gi
@@ -11,7 +12,12 @@ from gi.repository import GLib
 
 
 
-CHECK_TIMEOUT: int = 10
+CHECK_TIMEOUT: int     = 10
+LOCAL_HOSTS: list[str] = ["localhost", "127.0.0.1", "::1"]
+# Note: What podman calls the computer that a container runs on.
+HOST_NAME: str         = "host.containers.internal"
+# Note: The state of a socket, as Linux writes it.
+LISTENING: str         = "0A"
 
 
 
@@ -37,6 +43,13 @@ class Container:
             error = f"The container of the language server has no '{path}'"
 
         GLib.idle_add(self._on_found, name, error, on_done)
+
+    def get_host(self, host: str, port: int) -> str:
+        """ Returns what a host of ours is called where the server is. """
+        if not self._name or not host in LOCAL_HOSTS: return host
+
+        # Note: The program can also run in the container, next to the server.
+        return HOST_NAME if self._is_listening(port) else host
 
     def wrap(self, arguments: list[str]) -> list[str]:
         """ Returns the command that runs this inside. """
@@ -93,6 +106,20 @@ class Container:
                 if first <= port < first + item.get("range", 1): return container["Names"][0]
 
         return ""
+
+    def _is_listening(self, port: int) -> bool:
+        """ Connecting to find out would use up the only connection that Java takes. """
+        for path in ["/proc/net/tcp", "/proc/net/tcp6"]:
+            try:
+                lines = Path(path).read_text().splitlines()[1:]
+            except OSError:
+                continue
+
+            for line in lines:
+                _, address, _, state, *_ = line.split()
+                if state == LISTENING and int(address.split(":")[1], 16) == port: return True
+
+        return False
 
     def _run(self, command: list[str]) -> int:
         try:

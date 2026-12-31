@@ -14,9 +14,11 @@ from .program_setup import ProgramSetup
 
 
 
-RELAY: str         = Path(__file__).with_name("relay.py").read_text()
+# Note: In milliseconds.
+ATTACH_TIMEOUT: int = 5000
+RELAY: str          = Path(__file__).with_name("relay.py").read_text()
 # Note: Stepping into the code of Java or JUnit is rarely of interest.
-SKIPPED: list[str] = [
+SKIPPED: list[str]  = [
     "java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*",
     "org.junit.*", "junit.*", "org.opentest4j.*", "org.hamcrest.*"
 ]
@@ -28,6 +30,11 @@ class JavaAdapter:
         Debugs Java with java-debug, which is a part of the language server. The
         program runs where that is, such as in the container of Newton-LSP.
     """
+
+    attach_help: str = (
+        "Start the program with: java -agentlib:jdwp="
+        "transport=dt_socket,server=y,suspend=n,address=localhost:5005 ..."
+    )
 
     def __init__(self):
         super(JavaAdapter, self).__init__()
@@ -79,11 +86,24 @@ class JavaAdapter:
             self._program = program
             on_done(error)
 
-        self._container.find(client.port, config.program, on_found)
+        path = client.workspace_path if config.is_attached() else config.program
+        self._container.find(client.port, path, on_found)
 
     def get_server(self, config) -> dict:
+        end = "disconnect" if config.is_attached() else "terminate"
+
         return {
-            "command": self._container.wrap([ "python3", "-c", RELAY, str(self._program.port) ])
+            "command": self._container.wrap(
+                [ "python3", "-c", RELAY, str(self._program.port), end ]
+            )
+        }
+
+    def get_attach_arguments(self, config) -> dict:
+        return {
+            "hostName":    self._container.get_host(config.host, config.port),
+            "port":        config.port,
+            "timeout":     ATTACH_TIMEOUT,
+            "stepFilters": { "skipClasses": SKIPPED }
         }
 
     def get_launch_arguments(self, config) -> dict:
@@ -114,6 +134,7 @@ class JavaAdapter:
 
     def _get_problem(self, config, client) -> str:
         if not client:                           return NO_CLIENT
+        if config.is_attached():                 return ""
         if not config.program.endswith(".java"): return "Pick the '.java' file with the main method"
 
         workspace = os.path.realpath(client.workspace_path)

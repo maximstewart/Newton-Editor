@@ -77,7 +77,10 @@ class Session:
     def start(self, breakpoints: dict[str, list[Breakpoint]], exceptions: dict[str, bool]):
         """ By the path of their file, and by the id of their kind. """
         self.breakpoints.load(breakpoints, exceptions)
-        self._set_state(SessionState.STARTING, "Starting...")
+        self._set_state(
+            SessionState.STARTING,
+            "Attaching..." if self.config.is_attached() else "Starting..."
+        )
 
         prepare = self.adapter.get("prepare", None)
         if prepare:
@@ -156,18 +159,24 @@ class Session:
         self._client.request("threads", {}, on_threads)
 
     def stop(self):
-        """ Ends the program. It's killed if that takes too long. """
+        """
+            Ends the program. It's killed if that takes too long. One that we only
+            attached to goes on without us.
+        """
         if not self.is_active() or self._is_stopping: return
 
         if not self._is_connected:
-            self._end("Stopped")
+            self._end( self._get_stop_message() )
             return
 
+        is_attached       = self.config.is_attached()
         self._is_stopping = True
-        self._set_state(self.state, "Stopping...")
+        self._set_state(self.state, "Disconnecting..." if is_attached else "Stopping...")
         self._stop_timeout_id = GLib.timeout_add(STOP_TIMEOUT, self._on_stop_timeout)
         self._client.request(
-            "disconnect", { "terminateDebuggee": True }, lambda body, error: self._finish()
+            "disconnect",
+            { "terminateDebuggee": not is_attached },
+            lambda body, error: self._finish()
         )
 
     def kill(self):
@@ -175,8 +184,9 @@ class Session:
         if not self.is_active(): return
 
         self._kill_program()
-        self._client.kill()
-        self._end("Stopped")
+        # Note: Killing would have the server end the program too.
+        self._client.close() if self.config.is_attached() else self._client.kill()
+        self._end( self._get_stop_message() )
 
     def select_thread(self, thread_id: int):
         if not self.is_stopped() or not thread_id in self.threads: return
@@ -255,10 +265,14 @@ class Session:
 
         # Note: It's answered once the breakpoints are in, or the program would
         #       be past them.
+        handler            = self.adapter.handler
+        is_attached        = self.config.is_attached()
+        command, arguments = \
+            ( "attach", handler.get_attach_arguments(self.config) ) if is_attached else \
+            ( "launch", handler.get_launch_arguments(self.config) )
+
         self._client.request(
-            "launch",
-            self.adapter.handler.get_launch_arguments(self.config),
-            lambda body, error: self._fail(error) if error else None
+            command, arguments, lambda body, error: self._fail(error) if error else None
         )
 
     def _update_capabilities(self, capabilities: dict):
@@ -430,7 +444,9 @@ class Session:
     def _fail(self, error: str):
         self._kill_program()
         self._client.close()
-        self._end(f"Couldn't start: {error}")
+        what = f"attach to '{self.config.host}:{self.config.port}'" \
+                    if self.config.is_attached() else "start"
+        self._end(f"Couldn't {what}: {error}")
 
     def _finish(self):
         """ The program is done, so the server isn't needed anymore. """
@@ -442,11 +458,14 @@ class Session:
         self._end( self._get_end_message() )
 
     def _get_end_message(self) -> str:
-        if self._is_stopping:       return "Stopped"
+        if self._is_stopping:       return self._get_stop_message()
         if self._exit_code is None: return "Ended"
 
         text = self.adapter.get("describe_end", lambda exit_code: "")(self._exit_code)
         return text or f"Ended with exit code {self._exit_code}"
+
+    def _get_stop_message(self) -> str:
+        return "Disconnected" if self.config.is_attached() else "Stopped"
 
     def _end(self, message: str):
         if self._stop_timeout_id:

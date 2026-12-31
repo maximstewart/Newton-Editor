@@ -71,6 +71,16 @@ environment, such as `JDK_JAVA_OPTIONS=-Xmx512m`.
   such as `--include-tag=fast`.
 - The results are printed in the console.
 
+### Programs that run already
+1. Start the program with its debug port open:
+   ```
+   java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=localhost:5005 ...
+   ```
+   With `suspend=y`, it waits until something attaches, so its start can be debugged too.
+   Maven can pass it on, such as with `-Dspring-boot.run.jvmArguments="..."`.
+2. Add a configuration with Edit, and set "Attach to" to `localhost:5005`.
+3. Pick it, and press Start. Stop only disconnects, and the program goes on.
+
 
 ## Quirks
 
@@ -117,7 +127,6 @@ don't matter to it. If they do, Java prints `Unresolved compilation problem`.
 - What to stop at is picked in the Breakpoints tab, after the first run.
 - "Caught" also stops at those that Java's own code throws. Only its class loaders
   are left out, as they'd stop it on every start.
-
 - In tests, only failed assertions can be stopped at, with "Caught". JUnit has other
   exceptions itself while it starts. If a test fails by another one, the console tells
   where it was thrown.
@@ -126,6 +135,16 @@ don't matter to it. If they do, Java prints `Unresolved compilation problem`.
 - Stepping skips Java's own packages: `java`, `javax`, `jdk`, `sun`, and `com.sun`.
   Those of JUnit and Hamcrest are skipped too.
 - Calls in libraries are listed, but can't be opened.
+
+### Attaching
+- `localhost` is the host if something listens on that port there, and otherwise the
+  container that jdtls runs in. So both work, but the host comes first.
+- From the container, the host is `host.containers.internal`. On a podman machine, that
+  reaches programs that only listen on `localhost`. With podman right on the host, they
+  may have to listen on `*:5005`, which lets **anyone on the network run code** in them.
+- Nothing is built. If the code was changed after the program was, lines can be off.
+- The program's output and input stay in its own terminal.
+- Java takes one debugger at a time.
 
 ### The end of the program
 - The panel only says "Ended". java-debug always tells an exit code of 0, even after
@@ -143,7 +162,6 @@ don't matter to it. If they do, Java prints `Unresolved compilation problem`.
 
 ### Not supported
 - Other test libraries, such as TestNG.
-- Attaching to a program that's already running.
 - Applying edits while it runs. Stop it, and start it again.
 - More than one `main` per file: the first one found is used.
 
@@ -158,5 +176,6 @@ don't matter to it. If they do, Java prints `Unresolved compilation problem`.
 | The container of the language server has no... | The file's folder isn't mounted. Move the project, or mount it. |
 | There's no main method or JUnit test in... | Open the file that has it. If it does have one, jdtls may still be loading. |
 | Tests need the ... jar | See step 3 of the setup. |
+| Couldn't attach to... | The program doesn't run, was started without the `-agentlib` option, or already has a debugger. |
 | The Java client doesn't have ... in a project | jdtls has no classpath for it. See "Loose files", or check the LSP log. |
 | The language server couldn't build the project | The LSP log tells why. |

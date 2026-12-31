@@ -21,3 +21,9 @@ class RunConfig:
     terminal: str               = ""
     # Note: Starts at 0. What's there gets run, instead of all of the program.
     line: int                   = None
+    # Note: Where a program can be debugged that runs already, instead of starting one.
+    host: str                   = ""
+    port: int                   = 0
+
+    def is_attached(self) -> bool:
+        return bool(self.port)

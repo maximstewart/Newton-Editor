@@ -47,6 +47,8 @@ class LaunchOptions:
 
         if not adapter:
             raise ValueError(f"No debugger is loaded for '{configuration.adapter}'")
+        if configuration.address.strip():
+            return adapter, self._for_address(configuration, adapter, root)
         if not configuration.program.strip():
             raise ValueError(f"'{configuration.name}' has no program")
 
@@ -66,6 +68,25 @@ class LaunchOptions:
             environment = self._to_environment(configuration.environment),
             build       = configuration.build.strip()
         )
+
+    def _for_address(
+        self, configuration: Configuration, adapter: Adapter, root: str
+    ) -> RunConfig:
+        if not adapter.get("get_attach_arguments", None):
+            raise ValueError(f"Can't attach to programs in {adapter.title}")
+
+        host, port = self._to_address(configuration.address)
+        return RunConfig(name = configuration.name, folder = root, host = host, port = port)
+
+    def _to_address(self, text: str) -> tuple[str, int]:
+        """ The host can be left out. """
+        host, _, port = text.strip().rpartition(":")
+        is_valid      = port.isascii() and port.isdigit() and 0 < int(port) < 65536
+        if not is_valid:
+            raise ValueError(f"The address needs a port, such as 'localhost:5678', not '{text}'")
+
+        # Note: IPv6 addresses are in brackets, to tell them from the port.
+        return host.strip("[]") or "localhost", int(port)
 
     def _to_path(self, text: str, root: str) -> str:
         # Note: Stays as is if it's a full path.

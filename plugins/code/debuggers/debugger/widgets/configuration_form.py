@@ -19,6 +19,8 @@ class ConfigurationForm(Gtk.Grid):
 
         self._configuration: Configuration = None
         self._entries: dict[str, any]      = {}
+        # Note: How to start a program so that it can be attached to, by language.
+        self._helps: dict[str, str]        = {}
         self._is_updating: bool            = False
         self._on_changed: callable         = None
         self._on_browse: callable          = None
@@ -54,6 +56,7 @@ class ConfigurationForm(Gtk.Grid):
 
         self._add_row("Name", self._create_entry("name", ""))
         self._add_row("Language", self.adapters)
+        self._add_row("Attach to", self._create_entry("address", ""))
         self._add_row("Program", self._create_entry("program", "In the project, or a full path"))
         self._add_row("Arguments", self._create_entry("arguments", "--name \"two words\""))
         self._add_row("Folder", self._create_entry("folder", "The project's, if left empty"))
@@ -88,6 +91,25 @@ class ConfigurationForm(Gtk.Grid):
         self.attach( Gtk.Label(label = title, xalign = 0.0), 0, row, 1, 1 )
         self.attach( widget, 1, row, 1 if title == "Program" else 2, 1 )
 
+    def _update_fields(self):
+        """ Greys out what doesn't matter to a program that runs already. """
+        address     = self._entries["address"]
+        is_attached = bool( address.get_text().strip() )
+        help_text   = self._helps.get(self.adapters.get_active_id(), "")
+
+        # Note: One that's there already can still be removed.
+        address.set_sensitive( bool(help_text) or is_attached )
+        address.set_placeholder_text(
+            "localhost:5678, if it runs already" if help_text else "Not possible for this language"
+        )
+        address.set_tooltip_text(help_text or None)
+
+        for widget in [
+            self._entries["program"], self._entries["arguments"], self._entries["folder"],
+            self._entries["build"], self.environment, self.browse_bttn
+        ]:
+            widget.set_sensitive(not is_attached)
+
     def set_callbacks(self, on_changed: callable, on_browse: callable):
         """ 'on_browse' lets the user pick the program. """
         self._on_changed = on_changed
@@ -95,6 +117,9 @@ class ConfigurationForm(Gtk.Grid):
 
     def set_adapters(self, adapters: list[Adapter]):
         self._is_updating = True
+        self._helps       = {
+            adapter.name: adapter.get("attach_help", "") for adapter in adapters
+        }
 
         self.adapters.remove_all()
         for adapter in adapters:
@@ -114,6 +139,7 @@ class ConfigurationForm(Gtk.Grid):
         self.environment.get_buffer().set_text(shown.environment)
         self.adapters.set_active_id(shown.adapter)
         self.set_sensitive( bool(configuration) )
+        self._update_fields()
 
         self._is_updating = False
 
@@ -138,4 +164,5 @@ class ConfigurationForm(Gtk.Grid):
         self._configuration.adapter     = \
             self.adapters.get_active_id() or self._configuration.adapter
 
+        self._update_fields()
         self._on_changed()
