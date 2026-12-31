@@ -1,6 +1,7 @@
 # Java Debugger
 
-Debugs Java from Newton's debugger panel. There is no debug server to install on
+Debugs Java from Newton's debugger panel. How to use that is in
+[its readme](../debugger/README.md). There is no debug server to install on
 the host: jdtls does the debugging, with Microsoft's
 [java-debug](https://github.com/microsoft/java-debug) loaded into it. As jdtls
 runs in the Newton-LSP container, so does your program.
@@ -140,7 +141,15 @@ don't matter to it. If they do, Java prints `Unresolved compilation problem`.
   none is highlighted.
 - In tests, calls of JUnit itself can show the wrong line. The jar that runs them has
   another version than the project's, which is the one that gets shown.
-- Library code is shown in a tab without a file, and breakpoints can't be set in it.
+- Library code is shown in a tab without a file, which can't be edited.
+
+### Breakpoints in library code
+- They can be set in any library code that has its source, whether it was opened from the
+  call stack or with "go to definition". They're saved like all others.
+- They can't be set in decompiled code.
+- Java itself uses its own classes a lot. A breakpoint in `ArrayList.add` stops several
+  times before your program even starts, so give it a condition.
+- They belong to that version of the library. After an update, set them again.
 
 ### Attaching
 - `localhost` is the host if something listens on that port there, and otherwise the

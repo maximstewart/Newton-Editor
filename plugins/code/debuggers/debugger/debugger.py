@@ -18,6 +18,7 @@ from .launch import Launcher
 from .projects import Projects
 from .session import Session
 from .store import Store
+from .utils.addresses import is_address
 from .utils.file_opener import FileOpener
 from .utils.library_files import LibraryFiles
 from .widgets.breakpoint_popover import BreakpointPopover
@@ -84,8 +85,8 @@ class Debugger:
 
         self._load_saved("projects", self.projects.load)
 
-        for file in self.file_opener.get_files():
-            self.breakpoints.attach(file)
+        for file in self.file_opener.get_all_files():
+            self.attach(file)
 
         self.setup_views()
         self.update_project()
@@ -111,11 +112,25 @@ class Debugger:
         self._adapters[adapter.name] = adapter
         self._update_adapters()
 
+        for file in self.libraries.get_all():
+            self.attach(file)
+
     def remove_adapter(self, name: str):
         if self._is_active() and self.session.adapter.name == name: self.session.kill()
 
         self._adapters.pop(name, None)
         self._update_adapters()
+
+    def attach(self, file):
+        """ Has the file show its breakpoints, and get new ones. """
+        if self.libraries.has_buffer( getattr(file, "buffer", None) ):
+            adapter = self._get_adapter(file.library_type)
+            if not adapter or not self.libraries.has_lines(file, adapter): return
+
+            self.libraries.protect(file)
+
+        self.breakpoints.attach(file)
+        self.editor.redraw()
 
     def setup_views(self):
         for view in self.file_opener.get_views():
@@ -209,6 +224,8 @@ class Debugger:
 
     def _on_state(self):
         if self.session.state == SessionState.RUNNING:
+            # Note: What's shown stays for a moment, but isn't what's looked into anymore.
+            self.libraries.cancel()
             # Note: Most steps are done right away, and it would flicker.
             self._queue_clear()
             return
@@ -243,8 +260,8 @@ class Debugger:
         if self.breakpoints.toggle(buffer, line): return
 
         self.panel.toolbar.show_message(
-            "Breakpoints can't be set in code of libraries" if self.libraries.has_buffer(buffer)
-            else "Save the file to set breakpoints in it"
+            "Breakpoints can't be set in decompiled code, as its lines don't match"
+            if self.libraries.has_buffer(buffer) else "Save the file to set breakpoints in it"
         )
         self.panel.show()
 
@@ -261,7 +278,28 @@ class Debugger:
         self.breakpoints.remove( self.breakpoints.get_path_of(breakpoint), breakpoint )
 
     def _go_to(self, path: str, line: int):
-        self.file_opener.open( Frame(path = path, line = line) )
+        if not is_address(path):
+            self.file_opener.open( Frame(path = path, line = line) )
+            return
+
+        adapter = self._get_adapter( self.breakpoints.get_type(path) )
+        if not adapter:
+            self.panel.toolbar.show_message("The debugger for this language isn't loaded")
+            return
+
+        def on_shown(buffer, message: str):
+            if message: self.panel.toolbar.show_message(message)
+
+        name = self.breakpoints.get_names()[path]
+        self.libraries.show(
+            Frame(address = path, line = line, source_name = name), adapter, on_shown
+        )
+
+    def _get_adapter(self, file_type: str) -> Adapter:
+        """ Returns None if there's none for the language. """
+        return next(
+            (item for item in self._adapters.values() if file_type in item.file_types), None
+        )
 
     def _on_breakpoints_changed(self, path: str):
         self._show_breakpoints()
@@ -277,7 +315,9 @@ class Debugger:
 
     def _show_breakpoints(self):
         self.editor.redraw()
-        self.panel.breakpoints_tab.show_breakpoints( self.breakpoints.get_all() )
+        self.panel.breakpoints_tab.show_breakpoints(
+            self.breakpoints.get_all(), self.breakpoints.get_names()
+        )
 
     def _on_exceptions(self, filters: list[ExceptionFilter]):
         self.exceptions.update(self.session.adapter.name, filters)

@@ -1,6 +1,5 @@
 # Python imports
 import os
-from dataclasses import replace
 
 # Lib imports
 
@@ -80,15 +79,16 @@ class Inspector:
         self._buffer = None
         self._result = None
 
+        if self._libraries: self._libraries.cancel()
         self._editor.clear()
         self._panel.frames_list.clear()
         self._panel.variables_tree.clear()
         self._panel.evaluate_bar.set_sensitive(False)
 
     def _get_first(self, frames: list[Frame]) -> Frame:
-        """ The latest call in the user's code, unless a step went into a library. """
+        """ The latest call in the user's code, unless it was to stop in a library. """
         latest = next( iter(frames), None )
-        if latest and latest.address and self._session.is_after_step(): return latest
+        if latest and latest.address and self._session.is_where_asked(): return latest
 
         return next( (frame for frame in frames if os.path.isfile(frame.path)), latest )
 
@@ -96,6 +96,7 @@ class Inspector:
         self._frame  = frame
         self._buffer = None
         self._editor.clear()
+        if self._libraries.cancel(): self._panel.toolbar.show_message(self._session.message)
 
         if frame.path and self._file_opener.open(frame):
             self._show_line( self._file_opener.get_file(frame.path).buffer )
@@ -110,45 +111,19 @@ class Inspector:
         self._editor.show_line(buffer, self._frame.line)
 
     def _show_library(self, frame: Frame):
-        def on_text(text: str, error: str):
-            # Note: The program has run since, but what's shown stays for a moment.
-            if not any(frame is item for item in self._session.frames): return
-            # Note: Something else can be shown by now.
-            if not frame is self._frame:
-                if self._frame: self._panel.toolbar.show_message(self._session.message)
-                return
+        is_loaded = self._libraries.is_loaded(frame.address)
 
-            if not text:
-                reason = error or "There is none"
-                self._panel.toolbar.show_message(f"Couldn't get the source: {reason}")
-                return
-
-            self._panel.toolbar.show_message(self._session.message)
-            self._libraries.add(frame, text)
-            self._open_library(frame)
-            self._refresh()
-
-        if self._libraries.is_loaded(frame.address):
-            self._open_library(frame)
-            return
+        def on_shown(buffer, message: str):
+            self._panel.toolbar.show_message(message or self._session.message)
+            if buffer: self._show_line(buffer)
+            # Note: Its variables were shown already, but not in the text.
+            if not is_loaded: self._refresh()
 
         # Note: It can have to be downloaded first.
-        self._panel.toolbar.show_message(f"Getting the source of '{frame.source_name}'...")
-        self._session.adapter.handler.get_source(frame.address, on_text)
+        if not is_loaded:
+            self._panel.toolbar.show_message(f"Getting the source of '{frame.source_name}'...")
 
-    def _open_library(self, frame: Frame):
-        buffer      = self._libraries.get_buffer(frame.address)
-        has_lines   = self._session.adapter.get("has_same_lines", lambda text: True)
-        is_matching = has_lines( buffer.get_text(*buffer.get_bounds(), True) )
-
-        self._libraries.open(frame if is_matching else replace(frame, line = 0))
-        if is_matching:
-            self._show_line(buffer)
-            return
-
-        self._panel.toolbar.show_message(
-            f"The lines of '{frame.source_name}' aren't known, as it had to be decompiled"
-        )
+        self._libraries.show(frame, self._session.adapter, on_shown)
 
     def _refresh(self):
         self._session.lookup.get_scopes(self._frame, self._on_scopes)

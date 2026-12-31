@@ -102,9 +102,7 @@ class Plugin(PluginCode):
         GLib.idle_add(self._attach, file)
 
     def _attach(self, file) -> bool:
-        if file in self.debugger.file_opener.get_files():
-            self.debugger.breakpoints.attach(file)
-
+        self.debugger.attach(file)
         return False
 
     def _manage_command(self, action: str):

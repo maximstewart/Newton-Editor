@@ -3,10 +3,8 @@ import logging
 
 # Lib imports
 import gi
-gi.require_version('GtkSource', '4')
 
 from gi.repository import GLib
-from gi.repository import GtkSource
 
 # Application imports
 from libs.event_factory import Event_Factory, Code_Event_Types
@@ -30,6 +28,8 @@ class JavaHandler(DefaultHandler):
         # Note: What to call once jdtls tells about these files, which don't exist.
         self._marks: dict[str, callable] = {}
         self._mark_count: int            = 0
+        # Note: Which class was asked for last, and the line in it.
+        self._class: tuple[str, int]     = ("", 0)
 
 
     def wait_for_files(self, controller, on_done: callable):
@@ -69,7 +69,9 @@ class JavaHandler(DefaultHandler):
 
         uri = response[0]["uri"]
         if "jdt://" in uri:
-            controller._lsp_java_class_file_contents(uri)
+            self._class = (uri, response[0]["range"]["start"]["line"])
+            if not self._show_loaded_class(): controller._lsp_java_class_file_contents(uri)
+
             return
 
         self._prompt_goto_request(uri, response[0]["range"])
@@ -84,16 +86,62 @@ class JavaHandler(DefaultHandler):
         self.context.log.add(controller._language, level, message)
 
     def _handle_class_file_contents(self, text: str):
+        """ Its tab has no file, so that nothing takes it for a part of the project. """
+        uri, line = self._class
+        view      = self._get_view()
+        file      = view.command.exec("new_file")
+
+        file._load_data(text or "")
+        file.buffer.set_language( view.language_manager.get_language("java") )
+
+        # Note: Set last, as files with a name are looked for on the disk while loading.
+        file.fname        = self._get_class_name(uri)
+        # Note: What the debugger knows it by.
+        file.library_uri  = uri
+        file.library_type = "java"
+
+        # Note: Has the tab show the name.
+        self.emit( Event_Factory.create_event("file_path_set", file = file) )
+        view.command.exec("update_info_bar")
+        self._queue_cursor(view, line)
+
+    def _show_loaded_class(self) -> bool:
+        """ Returns False if it isn't open yet. """
+        uri, line = self._class
+        event     = Event_Factory.create_event("get_files")
+        self.emit_to("files", event)
+
+        for file in event.response or []:
+            # Note: The rest is about which project it was found through.
+            library_uri = getattr(file, "library_uri", "")
+            if not library_uri.partition("?")[0] == uri.partition("?")[0]: continue
+
+            self.emit( Event_Factory.create_event("set_active_file", buffer = file.buffer) )
+            self._queue_cursor(self._get_view(), line)
+            return True
+
+        return False
+
+    def _get_view(self):
         event = Event_Factory.create_event("get_active_view")
         self.emit_to("source_views", event)
 
-        view = event.response
-        file = view.command.exec("new_file")
-        buffer = view.get_buffer()
-        itr = buffer.get_iter_at_mark(buffer.get_insert())
-        lm = GtkSource.LanguageManager.get_default()
-        language = lm.get_language("java")
-        file.ftype = "java"
+        return event.response
 
-        buffer.set_language(language)
-        buffer.insert(itr, text, -1)
+    def _get_class_name(self, uri: str) -> str:
+        # Note: Nested classes are in the file of the outer one.
+        name = uri.partition("?")[0].rpartition("/")[2]
+        return f"{name.removesuffix('.class').partition('$')[0]}.java"
+
+    def _queue_cursor(self, view, line: int):
+        # Note: Loading and showing it queue moves of the cursor, so ours must come after.
+        GLib.idle_add(self._move_cursor, view, view.get_buffer(), line)
+
+    def _move_cursor(self, view, buffer, line: int) -> bool:
+        if not view.get_buffer() == buffer: return False
+
+        itr = buffer.get_iter_at_line(line)
+        buffer.place_cursor(itr)
+        view.scroll_to_iter(itr, 0.2, False, 0, 0)
+
+        return False

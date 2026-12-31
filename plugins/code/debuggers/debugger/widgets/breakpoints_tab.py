@@ -12,6 +12,7 @@ from gi.repository import Pango
 
 # Application imports
 from ..dto import Breakpoint, ExceptionFilter
+from ..utils.addresses import get_identity
 
 
 
@@ -102,14 +103,17 @@ class BreakpointsTab(Gtk.Box):
         self._on_open = on_open
         self._on_edit = on_edit
 
-    def show_breakpoints(self, breakpoints: list[tuple[str, Breakpoint]]):
+    def show_breakpoints(
+        self, breakpoints: list[tuple[str, Breakpoint]], names: dict[str, str]
+    ):
+        """ 'names' has those of files that aren't in their path. """
         selected = self._get_selected()
 
         self.store.clear()
         for path, breakpoint in breakpoints:
-            place   = f"{os.path.basename(path)}:{breakpoint.line + 1}"
+            place   = f"{names.get(path) or os.path.basename(path)}:{breakpoint.line + 1}"
             details = breakpoint.get_details() or breakpoint.message
-            tooltip = f"{path}\nDouble click goes there, and right click edits it"
+            tooltip = f"{get_identity(path)}\nDouble click goes there, and right click edits it"
 
             itr = self.store.append([
                 breakpoint.is_enabled, place, details, GLib.markup_escape_text(tooltip), path, breakpoint

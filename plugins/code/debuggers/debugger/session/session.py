@@ -12,6 +12,7 @@ from ..client import DAPClient
 from ..dto import (
     Adapter, Breakpoint, Frame, RunConfig, SessionCallbacks, SessionState, Variable
 )
+from ..utils.addresses import is_address
 from .breakpoint_sync import BreakpointSync
 from .lookup import Lookup
 from .stop_guard import StopGuard
@@ -123,9 +124,12 @@ class Session:
     def is_stopped(self) -> bool:
         return self.state == SessionState.STOPPED
 
-    def is_after_step(self) -> bool:
-        """ Only until it's known what to tell about the stop. """
-        return self._stop_reason == "step"
+    def is_where_asked(self) -> bool:
+        """
+            If the user wanted it to stop right there, unlike for exceptions. Only
+            until it's known what to tell about the stop.
+        """
+        return self._stop_reason in ["step", "breakpoint"]
 
     def supports(self, capability: str) -> bool:
         return bool( self._capabilities.get(capability) )
@@ -442,7 +446,7 @@ class Session:
         path    = source.get("path") or ""
         address = ""
         # Note: Code of libraries can have an address that only the server knows.
-        if "://" in path:
+        if is_address(path):
             address = path if self.adapter.get("get_source", None) else ""
             path    = ""
 

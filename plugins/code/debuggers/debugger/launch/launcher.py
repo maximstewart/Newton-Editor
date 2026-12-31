@@ -76,7 +76,7 @@ class Launcher:
 
     def get_line_action(self, file) -> str:
         """ Returns what to call it, or an empty text if that can't be done. """
-        adapter = self._options.get_adapter(file)
+        adapter = self._options.get_adapter(file) if file else None
         return adapter.get("get_line_action", lambda file: "")(file) if adapter else ""
 
     def _start(self, get_options: callable):

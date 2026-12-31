@@ -6,6 +6,7 @@ from pathlib import Path
 
 # Application imports
 from ..dto import Breakpoint
+from ..utils.addresses import get_identity, is_address
 from .buffer_marks import BufferMarks
 
 
@@ -16,13 +17,15 @@ SAVED: list[str] = ["line", "is_enabled", "condition", "hit_condition", "log_mes
 
 
 class Breakpoints:
-    """ All breakpoints, by the path of their file. """
+    """ All breakpoints, by the path of their file, or the address of library code. """
 
     def __init__(self):
         super(Breakpoints, self).__init__()
 
         self._files: dict[str, list[Breakpoint]] = {}
         self._types: dict[str, str]              = {}
+        # Note: Only of library code, as paths tell it.
+        self._names: dict[str, str]              = {}
         self._marks: dict[str, BufferMarks]      = {}
         self._on_changed: callable               = None
 
@@ -34,12 +37,14 @@ class Breakpoints:
     def load(self, data: dict):
         for path, entry in data.items():
             self._types[path] = entry.get("type", "")
+            if entry.get("name"): self._names[path] = entry["name"]
             self._files[path] = [ self._from_dict(item) for item in entry["breakpoints"] ]
 
     def to_dict(self) -> dict:
         return {
             path: {
                 "type":        self._types[path],
+                **( { "name": self._names[path] } if path in self._names else {} ),
                 "breakpoints": [ self._to_dict(item) for item in breakpoints ]
             }
             for path, breakpoints in self._files.items() if breakpoints
@@ -51,7 +56,9 @@ class Breakpoints:
         self.detach(file)
         if not path: return
 
-        self._types[path] = file.ftype
+        self._types[path] = getattr(file, "library_type", file.ftype)
+        if is_address(path): self._names[path] = file.fname
+
         marks             = BufferMarks( file.buffer, self._files.setdefault(path, []) )
         marks.set_callback(self._on_marks_changed)
 
@@ -61,7 +68,7 @@ class Breakpoints:
         """ A file that's saved under another name starts with the same ones. """
         path = self._to_path(file)
         old  = self.get_path(file.buffer)
-        if not old or old == path or self._files.get(path): return
+        if not old or old == path or is_address(old) or self._files.get(path): return
 
         self._types[path] = file.ftype
         self._files[path] = [ self._from_dict( self._to_dict(item) ) for item in self._files[old] ]
@@ -111,11 +118,11 @@ class Breakpoints:
         )
 
     def get_all(self) -> list[tuple[str, Breakpoint]]:
-        """ Those in files that still exist, with the path of their file. """
+        """ Those in code that still exists, with the path of their file. """
         return [
             (path, breakpoint)
             for path, breakpoints in sorted( self._files.items() )
-            if breakpoints and Path(path).is_file()
+            if breakpoints and self._exists(path)
             for breakpoint in sorted(breakpoints, key = lambda item: item.line)
         ]
 
@@ -135,11 +142,15 @@ class Breakpoints:
         """ Those in files that still exist, and are of these types. """
         return {
             path: breakpoints for path, breakpoints in self._files.items()
-            if breakpoints and self._types[path] in file_types and Path(path).is_file()
+            if breakpoints and self._types[path] in file_types and self._exists(path)
         }
 
     def get_type(self, path: str) -> str:
         return self._types[path]
+
+    def get_names(self) -> dict[str, str]:
+        """ Of the files that don't have theirs in the path. """
+        return self._names
 
     def update_type(self, file):
         path = self.get_path(file.buffer)
@@ -170,6 +181,15 @@ class Breakpoints:
             line = data["line"], **{ name: data[name] for name in SAVED[1:] if name in data }
         )
 
+    def _exists(self, path: str) -> bool:
+        return is_address(path) or Path(path).is_file()
+
     def _to_path(self, file) -> str:
-        if file.fpath == "buffer": return ""
-        return str( Path(file.fpath).resolve() )
+        if not file.fpath == "buffer": return str( Path(file.fpath).resolve() )
+
+        address = getattr(file, "library_uri", "")
+        # Note: It could have been found in another way when they were set.
+        return next(
+            ( path for path in self._files if get_identity(path) == get_identity(address) ),
+            address
+        )
