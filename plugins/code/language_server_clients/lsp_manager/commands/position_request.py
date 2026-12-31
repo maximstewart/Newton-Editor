@@ -10,10 +10,10 @@ from ..dto import Feature, PositionQuery
 class PositionRequest:
     """ Base for commands that ask the server about what is under the cursor. """
 
-    name: str        = ""
-    binding: str     = ""
-    method: str      = ""
-    feature: Feature = None
+    name: str                = ""
+    binding: str | list[str] = ""
+    method: str              = ""
+    feature: Feature         = None
 
     def __init__(self, lsp_manager):
         super(PositionRequest, self).__init__()
@@ -50,10 +50,11 @@ class Definition(PositionRequest):
 
 
 class References(PositionRequest):
-    name: str        = "lsp_references"
-    binding: str     = "<Control>i"
-    method: str      = "_lsp_references"
-    feature: Feature = Feature(
+    name: str          = "lsp_references"
+    # Note: Has no key, but is ':references' in command mode.
+    binding: list[str] = []
+    method: str        = "_lsp_references"
+    feature: Feature   = Feature(
         name       = "references",
         capability = "referencesProvider",
         method     = "textDocument/references"

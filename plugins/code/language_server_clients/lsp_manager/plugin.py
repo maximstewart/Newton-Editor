@@ -13,7 +13,7 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 from plugins.plugin_types import PluginCode
 
 from . import events as lsp_events
-from .commands import Definition, Implementation, References, Toggle
+from .commands import Definition, Implementation, ModeCommand, References, Toggle
 from .manager import LSPManager
 from .provider import Provider, ProviderResponseCache
 
@@ -26,15 +26,18 @@ class Plugin(PluginCode):
         self.lsp_manager: LSPManager = None
         self.provider: Provider      = None
         self.commands: list          = []
+        self.mode_commands: list     = []
 
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
         if not self.lsp_manager: return
 
-        # Note: Telescope registers its events, so they only exist while it's loaded.
-        if not hasattr(Code_Event_Types, "RequestSearchModesEvent"): return
-        if isinstance(event, Code_Event_Types.RequestSearchModesEvent):
+        # Note: Telescope and command mode register these, so they only exist while
+        #       those are loaded.
+        if self._is_event(event, "RequestSearchModesEvent"):
             self.lsp_manager.symbols.register_modes()
+        elif self._is_event(event, "RequestModeCommandsEvent"):
+            self._register_mode_commands()
 
     def load(self):
         self.provider                = Provider()
@@ -55,6 +58,13 @@ class Plugin(PluginCode):
             for command in [Toggle, Definition, References, Implementation]
         ]
 
+        toggle, definition, references, implementation = self.commands
+        self.mode_commands = [
+            ModeCommand("definition", "Goes to where it's defined", definition),
+            ModeCommand("references", "Lists where it's used", references),
+            ModeCommand("implementations", "Lists its implementations", implementation)
+        ]
+
         Event_Factory.register_events( lsp_events.__dict__.items() )
 
         self._manage_commands("register_command")
@@ -64,8 +74,14 @@ class Plugin(PluginCode):
         if hasattr(Code_Event_Types, "RegisterSearchModeEvent"):
             self.lsp_manager.symbols.register_modes()
 
+        if hasattr(Code_Event_Types, "RegisterModeCommandEvent"):
+            self._register_mode_commands()
+
     def unload(self):
         if not self.lsp_manager: return
+
+        if hasattr(Code_Event_Types, "UnregisterModeCommandEvent"):
+            self._unregister_mode_commands()
 
         if hasattr(Code_Event_Types, "UnregisterSearchModeEvent"):
             self.lsp_manager.symbols.unregister_modes()
@@ -80,9 +96,10 @@ class Plugin(PluginCode):
 
         Event_Factory.unregister_events( lsp_events.__dict__.items() )
 
-        self.lsp_manager = None
-        self.provider    = None
-        self.commands    = []
+        self.lsp_manager   = None
+        self.provider      = None
+        self.commands      = []
+        self.mode_commands = []
 
     def run(self):
         # Note: Queued as clients that load along with us might not be done yet.
@@ -94,6 +111,26 @@ class Plugin(PluginCode):
             self.emit( Event_Factory.create_event("request_lsp_clients") )
 
         return False
+
+    def _is_event(self, event: Code_Event_Types.CodeEvent, name: str) -> bool:
+        return hasattr(Code_Event_Types, name) \
+            and isinstance( event, getattr(Code_Event_Types, name) )
+
+    def _register_mode_commands(self):
+        for command in self.mode_commands:
+            event = Event_Factory.create_event(
+                "register_mode_command",
+                name    = command.name,
+                help    = command.help,
+                handler = command
+            )
+            self.emit(event)
+
+    def _unregister_mode_commands(self):
+        for command in self.mode_commands:
+            self.emit(
+                Event_Factory.create_event("unregister_mode_command", name = command.name)
+            )
 
     def _manage_commands(self, action: str):
         for command in self.commands:

@@ -17,6 +17,8 @@ class SourceViewsCommandState(SourceViewsBaseState):
 
 
     def focus_in_event(self, source_view, event, emit):
+        # Note: Keys are ignored here, so they should go to where commands are typed.
+        source_view.command.exec("focus_command_line")
         return True
 
     def insert_text(self, file, text: str):

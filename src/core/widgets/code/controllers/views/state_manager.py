@@ -64,6 +64,8 @@ class SourceViewStateManager:
         )
 
     def _handle_multi_insert_toggle(self, source_view, eve):
+        if source_view.state == SourceViewStates.COMMAND: return
+
         is_control = self.key_mapper.is_control(eve)
         if is_control and not source_view.state == SourceViewStates.MULTIINSERT:
             logger.debug("Entered Multi-Insert Mode...")
