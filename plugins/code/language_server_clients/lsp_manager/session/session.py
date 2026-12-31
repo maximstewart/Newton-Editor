@@ -13,6 +13,7 @@ from ..lsp.config import get_lsp_connect_timout
 from ..lsp.dto.code.lsp.lsp_message_structs import LSPResponseRequest
 
 from .document_sync import DocumentSync
+from .file_watch import FileWatch
 
 
 
@@ -45,6 +46,7 @@ class Session:
         self.client: LSPClient       = client
         self.state: SessionState     = SessionState.CONNECTING
         self.documents: DocumentSync = DocumentSync(self)
+        self.file_watch: FileWatch   = FileWatch(self)
 
         self.capabilities: dict      = {}
         self.registered: set[str]    = set()

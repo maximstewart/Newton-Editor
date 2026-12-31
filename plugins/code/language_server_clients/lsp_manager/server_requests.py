@@ -7,6 +7,7 @@
 
 
 METHOD_NOT_FOUND: int = -32601
+WATCH_METHOD: str     = "workspace/didChangeWatchedFiles"
 
 
 
@@ -44,16 +45,20 @@ class ServerRequests:
 
     def _register(self, session, params: dict):
         for registration in params.get("registrations", []):
-            session.registered.add( registration.get("method") )
-
-            if not registration.get("method") == "workspace/executeCommand": continue
+            method  = registration.get("method")
             options = registration.get("registerOptions") or {}
-            session.commands.update( options.get("commands", []) )
+            session.registered.add(method)
+
+            if method == "workspace/executeCommand":
+                session.commands.update( options.get("commands", []) )
+            elif method == WATCH_METHOD:
+                session.file_watch.register( registration.get("id"), options )
 
     def _unregister(self, session, params: dict):
         # Note: The misspelling is the LSP's.
         for registration in params.get("unregisterations", []):
             session.registered.discard( registration.get("method") )
+            session.file_watch.unregister( registration.get("id") )
 
     def _apply_edit(self, session, params: dict) -> dict:
         reason = self._fixes.apply_server_edit( session, params.get("edit") or {} )

@@ -80,10 +80,13 @@ podman machine start
 
 If the container is started with `-m 4G`, that limit has to be raised as well.
 
-### It can run old code
-jdtls builds what it knows of. Saving in Newton tells it about the change, but
-nothing does if files change in another way, such as by `git pull`. Save the file in
-Newton, or restart the Java client.
+### Files changed outside Newton
+Before each start, jdtls is told which files were changed by others, such as by
+`git pull`. It goes through them one by one, and builds after each, so the first start
+after a big change can take longer. After 30 seconds, the program is started anyway,
+and can then still be old code. Starting it again helps.
+
+If something is off regardless, restart the Java client.
 
 ### Errors in the code
 The program is started even if the project has errors, as they can be in files that

@@ -26,5 +26,12 @@ class BaseHandler:
     def emit_to(self):
         return self.context.emit_to
 
+    def wait_for_files(self, controller, on_done: callable):
+        """
+            For servers that take a while to go through the files that they're told
+            were changed. 'on_done' is called once it knows of all.
+        """
+        on_done()
+
     def handle(self, method: str, response, controller):
         ...

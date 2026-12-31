@@ -12,6 +12,10 @@
         "workspace": {
             "applyEdit": true,
             "executeCommand": {},
+            "didChangeWatchedFiles": {
+                "dynamicRegistration": true,
+                "relativePatternSupport": true
+            },
             "workspaceEdit": {
                 "documentChanges": true
             },

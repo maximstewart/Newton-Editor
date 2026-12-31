@@ -7,9 +7,11 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 
 
 
-LANG_ID: str   = "java"
-NO_CLIENT: str = "Start the Java client first, as it's what debugs (LSP Manager)"
-NO_BUNDLE: str = \
+LANG_ID: str       = "java"
+# Note: It would go by what it still remembers of the files otherwise.
+FIRST_COMMAND: str = "vscode.java.resolveMainMethod"
+NO_CLIENT: str     = "Start the Java client first, as it's what debugs (LSP Manager)"
+NO_BUNDLE: str     = \
     "The Java client can't debug. Its config needs the 'java.debug.plugin' jar in 'bundles'"
 
 
@@ -47,9 +49,10 @@ class LanguageServer:
 
         event = Event_Factory.create_event(
             "run_lsp_command",
-            lang_id   = LANG_ID,
-            command   = command,
-            arguments = arguments,
-            on_done   = on_answer
+            lang_id     = LANG_ID,
+            command     = command,
+            arguments   = arguments,
+            on_done     = on_answer,
+            needs_files = command == FIRST_COMMAND
         )
         self._emit_to("lsp_manager", event)

@@ -76,6 +76,7 @@ class LSPManager(ControllerBase):
         self.registry.set_event_hub(self.emit, self.emit_to)
         self.diagnostics.set_event_hub(self.emit)
         self.fixes.set_event_hub(self.emit)
+        self.commands.set_callback(self.registry.get_handler)
         self.symbols.set_event_hub(self.emit)
         self.symbols.set_callbacks(self._get_active, self._goto)
 
@@ -101,6 +102,7 @@ class LSPManager(ControllerBase):
             self.sessions.close_all_and_wait()
         elif isinstance(event, Code_Event_Types.FocusedViewEvent):
             self._set_active_buffer( event.view.get_buffer() )
+            self._check_files()
         elif isinstance(event, Code_Event_Types.SetActiveFileEvent):
             self._set_active_buffer(event.buffer)
         elif isinstance(event, Code_Event_Types.LoadedNewFileEvent):
@@ -150,6 +152,11 @@ class LSPManager(ControllerBase):
             session.documents.close(file)
 
         self._sync(file, "open")
+
+    def _check_files(self):
+        """ The user comes back to the editor, and could have changed files elsewhere. """
+        for session in self.sessions.get_all():
+            session.file_watch.check()
 
     def _set_active_buffer(self, buffer):
         if buffer == self._active_buffer: return

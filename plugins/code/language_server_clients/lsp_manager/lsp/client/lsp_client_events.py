@@ -194,6 +194,14 @@ class LSPClientEvents:
     def _lsp_resolve_code_action(self, code_action: dict):
         self.send_request( "codeAction/resolve", code_action )
 
+    def _lsp_did_change_watched_files(self, changes: list[dict]):
+        method = "workspace/didChangeWatchedFiles"
+        params = {
+            "changes": changes
+        }
+
+        self.send_notification( method, params )
+
     def _lsp_execute_command(self, command: dict):
         method = "workspace/executeCommand"
         params = {
