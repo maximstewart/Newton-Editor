@@ -183,7 +183,7 @@ class Debugger:
         if action == "stop":  self.launcher.stop()
 
     def _run(self, adapter: Adapter, config: RunConfig):
-        if adapter.get("needs_terminal", False):
+        if adapter.get("needs_terminal", False) and not config.is_attached():
             config.terminal = self.panel.console.open_terminal()
 
         self._is_outdated = False

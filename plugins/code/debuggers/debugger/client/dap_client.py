@@ -85,6 +85,14 @@ class DAPClient:
         self._waiting.clear()
         if self._connection: self._connection.close()
 
+    def leave(self):
+        """ Same, but the server can take its time to let go of a program that goes on. """
+        if self._is_closed: return
+
+        self._is_closed = True
+        self._waiting.clear()
+        if self._connection: self._connection.leave()
+
     def kill(self):
         """ Same, but doesn't leave the server time to clean up. """
         self._is_closed = True

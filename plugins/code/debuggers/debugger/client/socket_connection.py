@@ -44,6 +44,9 @@ class SocketConnection:
 
         self._socket.close()
 
+    def leave(self):
+        self.close()
+
     def kill(self, last_message: bytes):
         """
             The server isn't ours, so it goes on, and has to be told to end the

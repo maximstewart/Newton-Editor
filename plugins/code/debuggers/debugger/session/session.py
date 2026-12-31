@@ -189,7 +189,7 @@ class Session:
 
         self._kill_program()
         # Note: Killing would have the server end the program too.
-        self._client.close() if self.config.is_attached() else self._client.kill()
+        self._client.leave() if self.config.is_attached() else self._client.kill()
         self._end( self._get_stop_message() )
 
     def select_thread(self, thread_id: int):
@@ -335,6 +335,11 @@ class Session:
 
     def _on_stopped(self, body: dict):
         reason = body.get("reason", "")
+        if reason == "attach":
+            # Note: Some servers stop the program for that, but nobody asked for it.
+            self._client.request("continue", { "threadId": body.get("threadId") })
+            return
+
         # Note: Such as the exception's type and message. Some only repeat the reason.
         detail = ": ".join( dict.fromkeys(
             text for text in [body.get("text"), body.get("description")]
@@ -453,7 +458,7 @@ class Session:
 
     def _fail(self, error: str):
         self._kill_program()
-        self._client.close()
+        self._close_client()
         what = f"attach to '{self.config.host}:{self.config.port}'" \
                     if self.config.is_attached() else "start"
         self._end(f"Couldn't {what}: {error}")
@@ -464,8 +469,11 @@ class Session:
 
         if self._is_stopping: self._kill_program()
 
-        self._client.close()
+        self._close_client()
         self._end( self._get_end_message() )
+
+    def _close_client(self):
+        self._client.leave() if self.config.is_attached() else self._client.close()
 
     def _get_end_message(self) -> str:
         if self._is_stopping:       return self._get_stop_message()

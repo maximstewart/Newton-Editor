@@ -63,6 +63,15 @@ class ProcessConnection:
         self._process.terminate()
         GLib.timeout_add(EXIT_TIMEOUT, self._on_exit_timeout)
 
+    def leave(self):
+        """ Has the server end by itself, which also works if Newton is about to quit. """
+        try:
+            self._process.stdin.close()
+        except OSError:
+            ...
+
+        GLib.timeout_add(EXIT_TIMEOUT, self._on_exit_timeout)
+
     def kill(self, last_message: bytes = b""):
         if self._process.poll() is None: self._process.kill()
 

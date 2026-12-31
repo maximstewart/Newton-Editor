@@ -5,6 +5,7 @@ import re
 import shlex
 import shutil
 import signal
+from pathlib import Path
 
 # Lib imports
 import gi
@@ -28,6 +29,9 @@ FORGET_VALUES: str       = (
     "gdb.events.memory_changed.connect(gdb.dap.scopes.clear_scopes); "
     "gdb.events.register_changed.connect(gdb.dap.scopes.clear_scopes)"
 )
+# Note: How long to wait for 'gdbserver', in seconds. It tries again for 15 otherwise.
+ATTACH_TIMEOUT: int      = 3
+KEEP_PROGRAM: Path       = Path(__file__).with_name("keep_program.py")
 CRASHES: list[int]       = [
     signal.SIGSEGV, signal.SIGABRT, signal.SIGFPE, signal.SIGILL, signal.SIGBUS
 ]
@@ -39,6 +43,8 @@ class CppAdapter:
 
     # Note: It would have the program read its input from '/dev/null'.
     needs_terminal: bool       = True
+    attach_help: str           = \
+        "Start the program with: gdbserver localhost:2345 ./program"
     # Note: The other one is for gdb's own commands.
     evaluate_context: str      = "watch"
     # Note: The others are for Ada.
@@ -83,7 +89,22 @@ class CppAdapter:
         for pattern in SKIPPED:
             command += ["-ex", f"skip -gfi {pattern}"]
 
-        return { "command": [ *command, "-ex", f"set inferior-tty {config.terminal}" ] }
+        if config.is_attached():
+            command += [
+                "-ex", f"set tcp connect-timeout {ATTACH_TIMEOUT}",
+                # Note: It couldn't be paused, or get breakpoints, while it runs.
+                "-ex", "maint set target-non-stop on",
+                "-ex", f"source {KEEP_PROGRAM}"
+            ]
+        else:
+            command += ["-ex", f"set inferior-tty {config.terminal}"]
+
+        return { "command": command }
+
+    def get_attach_arguments(self, config) -> dict:
+        # Note: IPv6 addresses need brackets, to tell them from the port.
+        host = f"[{config.host}]" if ":" in config.host else config.host
+        return { "target": f"{host}:{config.port}" }
 
     def get_launch_arguments(self, config) -> dict:
         return {
