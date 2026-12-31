@@ -134,7 +134,13 @@ don't matter to it. If they do, Java prints `Unresolved compilation problem`.
 ### Stepping and the call stack
 - Stepping skips Java's own packages: `java`, `javax`, `jdk`, `sun`, and `com.sun`.
   Those of JUnit and Hamcrest are skipped too.
-- Calls in libraries are listed, but can't be opened.
+- Calls in libraries can be opened by clicking on them. jdtls has their source, from the
+  JDK or a jar that it downloads from Maven Central. That can take some seconds.
+- If there is no source, it's decompiled. The lines then don't match what runs, so
+  none is highlighted.
+- In tests, calls of JUnit itself can show the wrong line. The jar that runs them has
+  another version than the project's, which is the one that gets shown.
+- Library code is shown in a tab without a file, and breakpoints can't be set in it.
 
 ### Attaching
 - `localhost` is the host if something listens on that port there, and otherwise the

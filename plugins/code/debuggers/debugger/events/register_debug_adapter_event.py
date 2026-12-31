@@ -34,6 +34,11 @@ class RegisterDebugAdapterEvent(CodeEvent):
             prepare(config, on_done):      Gets things ready that take a while.
                 'on_done' gets an error or an empty text, in the main thread. The
                 rest is only asked for after that.
+            get_source(address, on_done):  Gets code that has an address instead of a
+                path, such as of a library. 'on_done' gets the text, and an error or an
+                empty text, in the main thread. Without it, such calls can't be opened.
+            has_same_lines(text):          Returns if lines in such code are the ones
+                that the server tells. They aren't if it was decompiled.
             adapt_command(command):        Returns what to run in our terminal, when
                 the server asks for it. Has 'args', and maybe 'cwd' and 'env'.
             end_program():                 Ends what runs in our terminal, if that

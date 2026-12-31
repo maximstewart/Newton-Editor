@@ -1,5 +1,6 @@
 # Python imports
 import os
+from dataclasses import replace
 
 # Lib imports
 
@@ -9,6 +10,7 @@ from ..editor import Editor
 from ..projects import Projects
 from ..session import Session
 from ..utils.file_opener import FileOpener
+from ..utils.library_files import LibraryFiles
 from ..widgets.debugger_panel import DebuggerPanel
 
 
@@ -23,8 +25,11 @@ class Inspector:
         self._editor: Editor          = editor
         self._file_opener: FileOpener = file_opener
         self._projects: Projects      = None
+        self._libraries: LibraryFiles = None
         self._session: Session        = None
         self._frame: Frame            = None
+        # Note: The one that shows the frame, if any does.
+        self._buffer                  = None
         self._result: Variable        = None
 
         self._setup_signals()
@@ -45,6 +50,9 @@ class Inspector:
 
         self.clear()
 
+    def set_libraries(self, libraries: LibraryFiles):
+        self._libraries = libraries
+
     def set_projects(self, projects: Projects):
         self._projects = projects
 
@@ -54,8 +62,7 @@ class Inspector:
     def show(self):
         """ To be called once the calls of the stopped program are known. """
         frames       = self._session.frames
-        selected     = next( (frame for frame in frames if os.path.isfile(frame.path)), None )
-        selected     = selected or next( iter(frames), None )
+        selected     = self._get_first(frames)
         self._result = None
 
         self._panel.frames_list.show_threads(self._session.threads, self._session.thread_id)
@@ -70,6 +77,7 @@ class Inspector:
     def clear(self):
         """ While the program runs, there is nothing to look into. """
         self._frame  = None
+        self._buffer = None
         self._result = None
 
         self._editor.clear()
@@ -77,15 +85,70 @@ class Inspector:
         self._panel.variables_tree.clear()
         self._panel.evaluate_bar.set_sensitive(False)
 
+    def _get_first(self, frames: list[Frame]) -> Frame:
+        """ The latest call in the user's code, unless a step went into a library. """
+        latest = next( iter(frames), None )
+        if latest and latest.address and self._session.is_after_step(): return latest
+
+        return next( (frame for frame in frames if os.path.isfile(frame.path)), latest )
+
     def _show_frame(self, frame: Frame):
-        self._frame = frame
+        self._frame  = frame
+        self._buffer = None
         self._editor.clear()
 
         if frame.path and self._file_opener.open(frame):
-            self._editor.show_line( self._file_opener.get_file(frame.path).buffer, frame.line )
+            self._show_line( self._file_opener.get_file(frame.path).buffer )
+        elif frame.address:
+            self._show_library(frame)
 
         self._panel.evaluate_bar.set_sensitive(True)
         self._refresh()
+
+    def _show_line(self, buffer):
+        self._buffer = buffer
+        self._editor.show_line(buffer, self._frame.line)
+
+    def _show_library(self, frame: Frame):
+        def on_text(text: str, error: str):
+            # Note: The program has run since, but what's shown stays for a moment.
+            if not any(frame is item for item in self._session.frames): return
+            # Note: Something else can be shown by now.
+            if not frame is self._frame:
+                if self._frame: self._panel.toolbar.show_message(self._session.message)
+                return
+
+            if not text:
+                reason = error or "There is none"
+                self._panel.toolbar.show_message(f"Couldn't get the source: {reason}")
+                return
+
+            self._panel.toolbar.show_message(self._session.message)
+            self._libraries.add(frame, text)
+            self._open_library(frame)
+            self._refresh()
+
+        if self._libraries.is_loaded(frame.address):
+            self._open_library(frame)
+            return
+
+        # Note: It can have to be downloaded first.
+        self._panel.toolbar.show_message(f"Getting the source of '{frame.source_name}'...")
+        self._session.adapter.handler.get_source(frame.address, on_text)
+
+    def _open_library(self, frame: Frame):
+        buffer      = self._libraries.get_buffer(frame.address)
+        has_lines   = self._session.adapter.get("has_same_lines", lambda text: True)
+        is_matching = has_lines( buffer.get_text(*buffer.get_bounds(), True) )
+
+        self._libraries.open(frame if is_matching else replace(frame, line = 0))
+        if is_matching:
+            self._show_line(buffer)
+            return
+
+        self._panel.toolbar.show_message(
+            f"The lines of '{frame.source_name}' aren't known, as it had to be decompiled"
+        )
 
     def _refresh(self):
         self._session.lookup.get_scopes(self._frame, self._on_scopes)
@@ -94,8 +157,7 @@ class Inspector:
         # Note: Not every server tells which ones are local.
         groups = [ scope for scope in scopes if scope.is_local ] \
                     or [ scope for scope in scopes if not scope.is_expensive ][:1]
-        file   = self._file_opener.get_file(self._frame.path)
-        if file and groups: self._load_inline_values(file.buffer, groups)
+        if self._buffer and groups: self._load_inline_values(self._buffer, groups)
 
         self._panel.variables_tree.show_scopes(
             scopes, self._projects.current.watches, self._result

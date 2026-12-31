@@ -123,6 +123,10 @@ class Session:
     def is_stopped(self) -> bool:
         return self.state == SessionState.STOPPED
 
+    def is_after_step(self) -> bool:
+        """ Only until it's known what to tell about the stop. """
+        return self._stop_reason == "step"
+
     def supports(self, capability: str) -> bool:
         return bool( self._capabilities.get(capability) )
 
@@ -429,16 +433,22 @@ class Session:
         self.lookup.evaluate(query, "watch", on_variable)
 
     def _to_frame(self, frame: dict) -> Frame:
-        path = ( frame.get("source") or {} ).get("path") or ""
+        source  = frame.get("source") or {}
+        path    = source.get("path") or ""
+        address = ""
         # Note: Code of libraries can have an address that only the server knows.
-        if "://" in path: path = ""
+        if "://" in path:
+            address = path if self.adapter.get("get_source", None) else ""
+            path    = ""
 
         return Frame(
-            id     = frame["id"],
-            name   = frame["name"],
-            path   = path,
-            line   = max(frame.get("line", 1)   - 1, 0),
-            column = max(frame.get("column", 1) - 1, 0)
+            id          = frame["id"],
+            name        = frame["name"],
+            path        = path,
+            line        = max(frame.get("line", 1)   - 1, 0),
+            column      = max(frame.get("column", 1) - 1, 0),
+            address     = address,
+            source_name = source.get("name") or ""
         )
 
     def _fail(self, error: str):

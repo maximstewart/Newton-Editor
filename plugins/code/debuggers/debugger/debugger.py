@@ -19,6 +19,7 @@ from .projects import Projects
 from .session import Session
 from .store import Store
 from .utils.file_opener import FileOpener
+from .utils.library_files import LibraryFiles
 from .widgets.breakpoint_popover import BreakpointPopover
 from .widgets.debugger_panel import DebuggerPanel
 
@@ -38,6 +39,7 @@ class Debugger:
         self.breakpoints: Breakpoints      = Breakpoints()
         self.exceptions: ExceptionFilters  = ExceptionFilters()
         self.file_opener: FileOpener       = FileOpener()
+        self.libraries: LibraryFiles       = LibraryFiles(self.file_opener)
         self.editor: Editor                = Editor()
         self.session: Session              = None
 
@@ -57,6 +59,8 @@ class Debugger:
     def _setup_signals(self):
         self.breakpoints.set_callback(self._on_breakpoints_changed)
         self.inspector.set_projects(self.projects)
+        self.inspector.set_libraries(self.libraries)
+        self.launcher.set_libraries(self.libraries)
         self.editor.set_callbacks(
             self.breakpoints.get_at, self._on_column_clicked, self._edit_breakpoint
         )
@@ -238,7 +242,10 @@ class Debugger:
     def _on_column_clicked(self, buffer, line: int):
         if self.breakpoints.toggle(buffer, line): return
 
-        self.panel.toolbar.show_message("Save the file to set breakpoints in it")
+        self.panel.toolbar.show_message(
+            "Breakpoints can't be set in code of libraries" if self.libraries.has_buffer(buffer)
+            else "Save the file to set breakpoints in it"
+        )
         self.panel.show()
 
     def _edit_breakpoint(self, widget, place, breakpoint: Breakpoint):

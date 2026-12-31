@@ -96,7 +96,8 @@ class FramesList(Gtk.Box):
 
         self.store.clear()
         for frame in frames:
-            place = f"{os.path.basename(frame.path)}:{frame.line + 1}" if frame.path else ""
+            name  = os.path.basename(frame.path) or (frame.source_name if frame.address else "")
+            place = f"{name}:{frame.line + 1}" if name else ""
             self.store.append([ frame.name, place, frame.path or frame.name, frame ])
 
         if selected:

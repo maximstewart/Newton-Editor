@@ -45,6 +45,13 @@ class LanguageServer:
         )
         self._emit_to("lsp_manager", event)
 
+    def get_source(self, uri: str, on_done: callable):
+        """ Same as for commands, but gets code of a library. """
+        event = Event_Factory.create_event(
+            "get_lsp_source", lang_id = LANG_ID, uri = uri, on_done = on_done
+        )
+        self._emit_to("lsp_manager", event)
+
     def run(self, command: str, arguments: list, on_done: callable):
         """ 'on_done' gets the result, and an error or an empty text. """
         if not self.get_client():

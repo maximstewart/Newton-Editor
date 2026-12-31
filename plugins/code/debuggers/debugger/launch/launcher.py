@@ -7,6 +7,7 @@ import os
 from ..dto import Adapter, Configuration, RunConfig, SessionState
 from ..projects import Projects
 from ..utils.file_opener import FileOpener
+from ..utils.library_files import LibraryFiles
 from ..utils.project_root import ProjectRoot
 from ..widgets.configuration_dialog import ConfigurationDialog
 from ..widgets.debugger_panel import DebuggerPanel
@@ -29,7 +30,10 @@ class Launcher:
         self._project_root: ProjectRoot  = ProjectRoot()
         self._options: LaunchOptions     = LaunchOptions()
         self._builder: Builder           = Builder()
+        self._libraries: LibraryFiles    = None
         self._on_ready: callable         = None
+        # Note: The latest one that was started.
+        self._file                       = None
 
         self._setup_signals()
 
@@ -37,6 +41,9 @@ class Launcher:
     def _setup_signals(self):
         self._builder.set_callback(self._panel.console.run)
         self.dialog.set_callbacks(self._create_configuration, self._on_dialog_closed)
+
+    def set_libraries(self, libraries: LibraryFiles):
+        self._libraries = libraries
 
     def set_callback(self, on_ready: callable):
         """ Gets the adapter, and the RunConfig to run with it. """
@@ -121,19 +128,23 @@ class Launcher:
         selected = self._projects.current.selected
         if selected: return self._options.for_configuration(selected, root)
 
-        return self._options.for_file( self._get_active_file(), root )
+        self._file = self._get_active_file()
+        return self._options.for_file(self._file, root)
 
     def _get_file_options(self, line: int) -> tuple[Adapter, RunConfig]:
-        adapter, config = self._options.for_file(
-            self._get_active_file(), self._projects.root
-        )
+        self._file      = self._get_active_file()
+        adapter, config = self._options.for_file(self._file, self._projects.root)
         config.line     = line
 
         return adapter, config
 
     def _get_active_file(self):
         view = self._file_opener.get_active_view()
-        return view.command.get_file(view) if view else None
+        file = view.command.get_file(view) if view else None
+        if not file or not self._libraries.has_buffer(file.buffer): return file
+
+        # Note: Debugging can end there, but it's the program that is started again.
+        return self._file if self._file in self._file_opener.get_files() else file
 
     def _save_files(self, root: str):
         for file in self._file_opener.get_files():

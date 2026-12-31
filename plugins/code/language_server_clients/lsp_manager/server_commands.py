@@ -48,6 +48,13 @@ class ServerCommands:
         )
         self._await_answer(session, event, is_sent)
 
+    def get_source(self, session: Session, event):
+        """ Same as for commands, but asks for code that isn't in a file. """
+        if not self._is_running(session, event): return
+
+        is_sent = session.send("_lsp_java_class_file_contents", event.uri)
+        self._await_answer(session, event, is_sent)
+
     def _is_running(self, session: Session, event) -> bool:
         if session and session.is_ready(): return True
 

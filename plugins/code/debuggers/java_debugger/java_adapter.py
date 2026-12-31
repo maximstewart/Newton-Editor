@@ -16,6 +16,8 @@ from .program_setup import ProgramSetup
 
 # Note: In milliseconds.
 ATTACH_TIMEOUT: int = 5000
+# Note: How the server starts code that it had no source of.
+DECOMPILED: str     = "// Source code is decompiled"
 RELAY: str          = Path(__file__).with_name("relay.py").read_text()
 # Note: Stepping into the code of Java or JUnit is rarely of interest.
 SKIPPED: list[str]  = [
@@ -118,6 +120,12 @@ class JavaAdapter:
             "console":     "integratedTerminal",
             "stepFilters": { "skipClasses": SKIPPED }
         }
+
+    def get_source(self, address: str, on_done: callable):
+        self._server.get_source(address, on_done)
+
+    def has_same_lines(self, text: str) -> bool:
+        return not text.startswith(DECOMPILED)
 
     def adapt_command(self, command: dict) -> dict:
         # Note: Has the address of the debugger, which no other program has.

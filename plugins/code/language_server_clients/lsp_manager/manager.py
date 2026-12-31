@@ -10,8 +10,8 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 from .diagnostics import Diagnostics
 from .dto import ClientConfig, PositionQuery
 from .events import (
-    GetLspClientEvent, GetLspSymbolsEvent, RegisterLspClientEvent, RunLspCommandEvent,
-    UnregisterLspClientEvent
+    GetLspClientEvent, GetLspSourceEvent, GetLspSymbolsEvent, RegisterLspClientEvent,
+    RunLspCommandEvent, UnregisterLspClientEvent
 )
 from .fixes import Fixes
 from .log import Log
@@ -97,6 +97,8 @@ class LSPManager(ControllerBase):
         elif isinstance(event, GetLspClientEvent):
             session        = self.sessions.get(event.lang_id)
             event.response = session.config if session and session.is_ready() else None
+        elif isinstance(event, GetLspSourceEvent):
+            self.commands.get_source( self.sessions.get(event.lang_id), event )
         elif isinstance(event, GetLspSymbolsEvent):
             self.commands.get_symbols( self.sessions.get(event.lang_id), event )
         elif isinstance(event, RunLspCommandEvent):
