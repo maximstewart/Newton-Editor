@@ -7,7 +7,7 @@ import gi
 from gi.repository import GLib
 
 # Application imports
-from ..dto import Feature
+from ..dto import ClientConfig, Feature
 from ..lsp.client.lsp_client import LSPClient
 from ..lsp.config import get_lsp_connect_timout
 from ..lsp.dto.code.lsp.lsp_message_structs import LSPResponseRequest
@@ -37,10 +37,11 @@ class SessionState(enum.Enum):
 class Session:
     """ One language client, its lifecycle, and the documents it has open. """
 
-    def __init__(self, lang_id: str, client: LSPClient):
+    def __init__(self, config: ClientConfig, client: LSPClient):
         super(Session, self).__init__()
 
-        self.lang_id: str            = lang_id
+        self.config: ClientConfig    = config
+        self.lang_id: str            = config.lang_id
         self.client: LSPClient       = client
         self.state: SessionState     = SessionState.CONNECTING
         self.documents: DocumentSync = DocumentSync(self)

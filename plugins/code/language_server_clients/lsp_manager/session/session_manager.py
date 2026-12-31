@@ -57,7 +57,7 @@ class SessionManager:
         client.set_workspace_path(config.workspace_path)
         client.set_init_opts(config.init_opts)
 
-        session                        = Session(config.lang_id, client)
+        session                        = Session(config, client)
         self._sessions[config.lang_id] = session
 
         self._setup_signals(session)

@@ -1,0 +1,115 @@
+# Python imports
+import os
+import shlex
+from pathlib import Path
+
+# Lib imports
+
+# Application imports
+from .container import Container
+from .java_program import JavaProgram
+from .language_server import NO_CLIENT, LanguageServer
+from .program_setup import ProgramSetup
+
+
+
+RELAY: str         = Path(__file__).with_name("relay.py").read_text()
+# Note: Stepping into the code of Java itself is rarely of interest.
+SKIPPED: list[str] = ["java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*"]
+
+
+
+class JavaAdapter:
+    """
+        Debugs Java with java-debug, which is a part of the language server. The
+        program runs where that is, such as in the container of Newton-LSP.
+    """
+
+    def __init__(self):
+        super(JavaAdapter, self).__init__()
+
+        self._server: LanguageServer = LanguageServer()
+        self._container: Container   = Container()
+        self._program: JavaProgram   = None
+        self._mark: str              = ""
+        # Note: What was asked for last. An earlier one can still get answers.
+        self._config                 = None
+
+
+    def set_event_hub(self, emit_to: callable):
+        self._server.set_event_hub(emit_to)
+
+    def get_default_config(self, file, root: str) -> dict:
+        client = self._server.get_client()
+        if not client: return { "error": NO_CLIENT }
+
+        return { "program": file.fpath, "folder": client.workspace_path }
+
+    def prepare(self, config, on_done: callable):
+        self._config = config
+        self._mark   = ""
+        client       = self._server.get_client()
+        error        = self._get_problem(config, client)
+        if error:
+            on_done(error)
+            return
+
+        def on_found(error: str):
+            if not self._config is config: return
+
+            if error:
+                on_done(error)
+                return
+
+            setup = ProgramSetup(self._server, config.program)
+            setup.set_callback(on_started)
+            setup.start()
+
+        def on_started(program: JavaProgram, error: str):
+            if not self._config is config: return
+
+            self._program = program
+            on_done(error)
+
+        self._container.find(client.port, config.program, on_found)
+
+    def get_server(self, config) -> dict:
+        return {
+            "command": self._container.wrap([ "python3", "-c", RELAY, str(self._program.port) ])
+        }
+
+    def get_launch_arguments(self, config) -> dict:
+        return {
+            "mainClass":   self._program.main_class,
+            "projectName": self._program.project_name,
+            "modulePaths": self._program.module_paths,
+            "classPaths":  self._program.class_paths,
+            "args":        shlex.join(config.arguments),
+            "cwd":         config.folder,
+            "env":         config.environment,
+            "console":     "integratedTerminal",
+            "stepFilters": { "skipClasses": SKIPPED }
+        }
+
+    def adapt_command(self, command: dict) -> dict:
+        # Note: Has the address of the debugger, which no other program has.
+        self._mark = next( (text for text in command["args"] if "jdwp" in text), "" )
+
+        return self._container.wrap_program(command)
+
+    def end_program(self):
+        if self._mark: self._container.end_program(self._mark)
+
+    def describe_end(self, exit_code: int) -> str:
+        # Note: It's told to be 0, even if the program failed.
+        return "Ended"
+
+    def _get_problem(self, config, client) -> str:
+        if not client:                           return NO_CLIENT
+        if not config.program.endswith(".java"): return "Pick the '.java' file with the main method"
+
+        workspace = os.path.realpath(client.workspace_path)
+        if not os.path.realpath(config.program).startswith(f"{workspace}{os.sep}"):
+            return f"The Java client runs for another folder: {client.workspace_path}"
+
+        return ""

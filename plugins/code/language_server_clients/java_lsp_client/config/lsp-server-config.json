@@ -12,7 +12,7 @@
     "alt-socket": "ws://127.0.0.1:9999/?name=java-language-server",
     "initialization-options": {
         "bundles": [
-            "intellicode-core.jar"
+            "{user.home}/.config/lsps/jdtls/bundles/com.microsoft.java.debug.plugin-0.53.1.jar"
         ],
         "workspaceFolders": [
             "file://{workspace.folder}"
@@ -86,10 +86,6 @@
                     "resourceFilters": [
                         "node_modules",
                         "\\.git"
-                    ],
-                    "sourcePaths": [
-                        "src",
-                        "{user.home}/.config/jdtls/m2/repository/**/*.jar"
                     ]
                 },
                 "sources": {

@@ -9,13 +9,16 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 
 from .diagnostics import Diagnostics
 from .dto import ClientConfig, PositionQuery
-from .events import RegisterLspClientEvent, UnregisterLspClientEvent
+from .events import (
+    GetLspClientEvent, RegisterLspClientEvent, RunLspCommandEvent, UnregisterLspClientEvent
+)
 from .fixes import Fixes
 from .log import Log
 from .lsp.config import get_file_uri
 from .lsp.dto.code.lsp.lsp_message_structs import \
     LSPResponseRequest, LSPResponseNotification, LSPIDResponseNotification
 from .response_handlers import ResponseRegistry
+from .server_commands import ServerCommands
 from .server_requests import ServerRequests
 from .session import Session, SessionManager
 from .symbols import Symbols
@@ -55,6 +58,7 @@ class LSPManager(ControllerBase):
         self.diagnostics: Diagnostics   = Diagnostics()
         self.fixes: Fixes               = Fixes(self.log)
         self.symbols: Symbols           = Symbols(self.log)
+        self.commands: ServerCommands   = ServerCommands()
         self.requests: ServerRequests   = ServerRequests(self.fixes)
         self.registry: ResponseRegistry = ResponseRegistry(
             provider, self.locations, self.diagnostics
@@ -88,6 +92,11 @@ class LSPManager(ControllerBase):
             self.registry.unregister_handler(event.lang_id)
             self.sessions.unregister_client(event.lang_id)
             self.dialog.form.remove_client_listing(event.lang_id)
+        elif isinstance(event, GetLspClientEvent):
+            session        = self.sessions.get(event.lang_id)
+            event.response = session.config if session and session.is_ready() else None
+        elif isinstance(event, RunLspCommandEvent):
+            self.commands.run( self.sessions.get(event.lang_id), event )
         elif isinstance(event, Code_Event_Types.ShuttingDownEvent):
             self.sessions.close_all_and_wait()
         elif isinstance(event, Code_Event_Types.FocusedViewEvent):
@@ -201,6 +210,7 @@ class LSPManager(ControllerBase):
     def _on_closed(self, session: Session):
         self.diagnostics.clear(session.lang_id)
         self.symbols.handle_closed(session)
+        self.commands.handle_closed(session)
         self.response_cache.clear()
         self.dialog.form.set_client_active(session.lang_id, False)
 
@@ -211,6 +221,10 @@ class LSPManager(ControllerBase):
         self.log.info(session.lang_id, "Client is closed")
 
     def _on_error(self, session: Session, method: str, message_id: int, reason: str):
+        if self.commands.handles(session, message_id):
+            self.commands.handle_error(session, message_id, reason)
+            return
+
         if method in FIX_METHODS:
             self.fixes.handle_error(session, method, message_id, reason)
             return
@@ -243,6 +257,10 @@ class LSPManager(ControllerBase):
             return
 
         if not isinstance(response, LSPResponseRequest): return
+
+        if self.commands.handles(session, response.id):
+            self.commands.handle_response(session, response)
+            return
 
         method = session.client.get_event_by_id(response.id)
         if method == "textDocument/completion" and not self._is_completion_wanted(session):

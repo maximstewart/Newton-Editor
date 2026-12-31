@@ -24,6 +24,13 @@ class RegisterDebugAdapterEvent(CodeEvent):
             get_launch_arguments(config):   Returns the server's launch arguments.
 
         It can also have these, for servers that need it.
+            prepare(config, on_done):      Gets things ready that take a while.
+                'on_done' gets an error or an empty text, in the main thread. The
+                rest is only asked for after that.
+            adapt_command(command):        Returns what to run in our terminal, when
+                the server asks for it. Has 'args', and maybe 'cwd' and 'env'.
+            end_program():                 Ends what runs in our terminal, if that
+                takes more than ending the command. It can't wait for it.
             needs_terminal:   'True' has 'terminal' be the path of one to run the
                 program in. Else the server must ask us to run the program.
             has_earlier_runs: 'True' if the server can still be running another

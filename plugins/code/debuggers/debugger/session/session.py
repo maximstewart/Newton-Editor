@@ -52,6 +52,7 @@ class Session:
         self._callbacks: SessionCallbacks = None
         self._capabilities: dict          = {}
         self._guard: StopGuard            = StopGuard()
+        self._is_connected: bool          = False
         self._is_stopping: bool           = False
         self._is_initialized: bool        = False
         # Note: Only until it's known what to tell about the stop.
@@ -78,6 +79,24 @@ class Session:
         self.breakpoints.load(breakpoints, exceptions)
         self._set_state(SessionState.STARTING, "Starting...")
 
+        prepare = self.adapter.get("prepare", None)
+        if prepare:
+            prepare(self.config, self._on_prepared)
+            return
+
+        self._connect()
+
+    def _on_prepared(self, error: str):
+        # Note: The user may have stopped it in the meantime.
+        if not self.is_active(): return
+
+        if error:
+            self._end(error)
+            return
+
+        self._connect()
+
+    def _connect(self):
         server = self.adapter.handler.get_server(self.config)
         if server.get("error"):
             self._end( server["error"] )
@@ -89,6 +108,7 @@ class Session:
             self._end( server.get("help") or f"Couldn't start the debug server: {e}" )
             return
 
+        self._is_connected = True
         if self.adapter.get("has_earlier_runs", False):
             self._end_earlier_run()
         else:
@@ -138,6 +158,10 @@ class Session:
     def stop(self):
         """ Ends the program. It's killed if that takes too long. """
         if not self.is_active() or self._is_stopping: return
+
+        if not self._is_connected:
+            self._end("Stopped")
+            return
 
         self._is_stopping = True
         self._set_state(self.state, "Stopping...")
@@ -277,7 +301,8 @@ class Session:
             self._terminal_id = process_id
             self._client.respond(request, { "shellProcessId": process_id }, error)
 
-        self._callbacks.on_terminal( request["arguments"], on_started )
+        adapt = self.adapter.get("adapt_command", lambda command: command)
+        self._callbacks.on_terminal( adapt( request["arguments"] ), on_started )
 
     def _on_lost(self, reason: str):
         self._kill_program()
@@ -312,6 +337,8 @@ class Session:
 
         self._stop_reason = reason
         self._set_state(SessionState.STOPPED, text)
+        if reason == "exception" and not detail: self._request_exception()
+
         self._request_threads()
 
     def _on_stop_timeout(self) -> bool:
@@ -336,6 +363,20 @@ class Session:
             self._request_frames()
 
         self._client.request("threads", {}, self._guard.wrap(on_body))
+
+    def _request_exception(self):
+        """ Some servers only tell which one it is if asked. """
+        if not self.supports("supportsExceptionInfoRequest"): return
+
+        def on_body(body: dict):
+            text = body.get("description") or body.get("exceptionId") or ""
+            # Note: Java shows it as a text, with the quotes.
+            if text.startswith('"') and text.endswith('"'): text = text[1:-1]
+            if text: self._set_state(self.state, f"Stopped by an exception: {text}")
+
+        self._client.request(
+            "exceptionInfo", { "threadId": self.thread_id }, self._guard.wrap(on_body)
+        )
 
     def _request_frames(self):
         thread_id = self.thread_id
@@ -374,10 +415,14 @@ class Session:
         self.lookup.evaluate(query, "watch", on_variable)
 
     def _to_frame(self, frame: dict) -> Frame:
+        path = ( frame.get("source") or {} ).get("path") or ""
+        # Note: Code of libraries can have an address that only the server knows.
+        if "://" in path: path = ""
+
         return Frame(
             id     = frame["id"],
             name   = frame["name"],
-            path   = ( frame.get("source") or {} ).get("path") or "",
+            path   = path,
             line   = max(frame.get("line", 1)   - 1, 0),
             column = max(frame.get("column", 1) - 1, 0)
         )
@@ -418,6 +463,8 @@ class Session:
     def _kill_program(self):
         """ Only what runs in our terminal, as servers take care of the rest. """
         if not self._terminal_id: return
+
+        self.adapter.get("end_program", lambda: None)()
 
         for process_id in [self._process_id, self._terminal_id]:
             try:
