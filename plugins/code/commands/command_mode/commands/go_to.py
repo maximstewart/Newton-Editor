@@ -4,6 +4,7 @@
 
 # Application imports
 from ..dto import ModeRequest
+from ..utils.buffer_edits import move_to_line
 
 
 
@@ -13,8 +14,4 @@ class GoTo:
     def run(self, request: ModeRequest):
         if not request.lines: return
 
-        buffer = request.view.get_buffer()
-        itr    = buffer.get_iter_at_line( request.lines[1] )
-
-        buffer.place_cursor(itr)
-        request.view.scroll_to_iter(itr, 0.2, False, 0, 0)
+        move_to_line( request.view, request.lines[1] )

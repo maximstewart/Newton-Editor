@@ -35,7 +35,11 @@ class FileOpener:
         if not buffer and not (path and Path(path).is_file()): return False
 
         if not buffer:
-            view._on_uri_data_received( [Path(path).as_uri()] )
+            # Note: The check for open files that dropping one goes through also takes
+            #       'a.py.bak' for open if 'a.py' is.
+            view.command.exec_with_args(
+                "dnd_load_file_to_buffer", view, Path(path).as_uri()
+            )
         elif not buffer == view.get_buffer():
             event = Event_Factory.create_event("set_active_file", buffer = buffer)
             self._emit(event)

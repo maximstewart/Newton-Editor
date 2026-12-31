@@ -74,17 +74,17 @@ class BufferMarks:
         if start.is_start() and end.is_end(): self._is_replaced = True
 
     def _on_buffer_changed(self, buffer):
-        if not self.breakpoints: return
-
         if self._is_replaced:
             if not buffer.get_char_count(): return
 
             self._is_replaced = False
+            if not self.breakpoints: return
+
             self._place_marks()
             self._on_changed(self)
             return
 
-        if self._update_lines(): self._on_changed(self)
+        if self.breakpoints and self._update_lines(): self._on_changed(self)
 
     def _update_lines(self) -> bool:
         """ Returns True if one has moved. """

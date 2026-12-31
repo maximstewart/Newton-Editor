@@ -7,3 +7,4 @@ from .command_entry import CommandEntry
 from .file_change import FileChange
 from .mode_request import ModeRequest
 from .output_row import OutputRow
+from .shell_result import ShellResult

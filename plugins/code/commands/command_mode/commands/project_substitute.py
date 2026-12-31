@@ -45,7 +45,7 @@ class ProjectSubstitute:
             request.fail("Files are still being changed")
             return
 
-        if request.args == "undo":
+        if request.args.strip() == "undo":
             self._run_undo(request)
             return
 

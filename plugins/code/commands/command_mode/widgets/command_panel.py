@@ -20,8 +20,8 @@ OUTPUT_HEIGHT: int = 220
 class CommandPanel(Gtk.Box):
     """
         The line that commands are typed in, and their output above it.
-        Up and Down go through earlier commands. Tab switches between the line and
-        the output. Escape cancels what's going on, or closes.
+        Up and Down go through earlier commands. Tab completes paths, or switches
+        between the line and the output. Escape cancels what's going on, or closes.
     """
 
     def __init__(self):
@@ -30,6 +30,7 @@ class CommandPanel(Gtk.Box):
         self._on_run: callable    = None
         self._on_cancel: callable = None
         self._on_close: callable  = None
+        self._complete: callable  = None
 
         # Note: Gets the keys while something is asked.
         self._on_key: callable    = None
@@ -98,6 +99,8 @@ class CommandPanel(Gtk.Box):
         match eve.keyval:
             case Gdk.KEY_Escape:
                 if not self._on_cancel(): self._on_close()
+            case Gdk.KEY_Tab if is_line and not self._on_key and self._on_tab():
+                ...
             case Gdk.KEY_Tab | Gdk.KEY_ISO_Left_Tab:
                 self._switch(is_line)
             case _ if self._on_key:
@@ -122,6 +125,14 @@ class CommandPanel(Gtk.Box):
             return False
 
         self._on_close()
+        return True
+
+    def _on_tab(self) -> bool:
+        """ Returns False if there is nothing to complete. """
+        text = self._complete( self.entry.get_text() )
+        if text is None: return False
+
+        self.set_text(text)
         return True
 
     def _switch(self, is_line: bool):
@@ -156,6 +167,10 @@ class CommandPanel(Gtk.Box):
         self._on_run    = on_run
         self._on_cancel = on_cancel
         self._on_close  = on_close
+
+    def set_completer(self, complete: callable):
+        """ Gets the line, and returns it completed, or None if it isn't for a path. """
+        self._complete = complete
 
     def open(self, text: str):
         self._index = len(self._history)

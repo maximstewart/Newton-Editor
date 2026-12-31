@@ -7,10 +7,12 @@ import re
 
 
 
-ADDRESS: str = r"(?:\d+|\.|\$|'<|'>)(?:[+-]\d+)?"
+ADDRESS: str = r"(?:(?:\d+|\.|\$|'<|'>)(?:[+-]\d+)?|[+-]\d+)"
+# Note: What these search for, or put in, can end with a space.
+KEEPS_END    = ("s", "P", "g", "v")
 COMMAND      = re.compile(
     rf"[\s:]*(?:(?P<all>%)|(?P<first>{ADDRESS})(?:\s*,\s*(?P<last>{ADDRESS}))?)?\s*"
-    r"(?P<name>[A-Za-z]*)(?P<args>.*)",
+    r"(?P<name>[A-Za-z]+|[!/?])?(?P<args>.*)",
     re.DOTALL
 )
 
@@ -28,8 +30,8 @@ class CommandLine:
         super(CommandLine, self).__init__()
 
         match                    = COMMAND.fullmatch(text)
-        self.name: str           = match["name"]
-        self.args: str           = match["args"].strip()
+        self.name: str           = match["name"] or ""
+        self.args: str           = self._trim(match["args"])
 
         self._is_all: bool       = bool(match["all"])
         self._first: str         = match["first"]
@@ -39,13 +41,17 @@ class CommandLine:
             raise CommandLineException(f"Not a command: {text.strip()}")
 
 
+    def _trim(self, args: str) -> str:
+        if self.name and self.name in "/?": return args
+        return args.lstrip() if self.name in KEEPS_END else args.strip()
+
     def get_lines(self, buffer) -> tuple[int, int]:
         """ Returns the first and last line, starting at 0, or None if none were given. """
-        if self._is_all: return 0, buffer.get_line_count() - 1
+        if self._is_all: return 0, get_last_line(buffer)
         if not self._first: return None
 
-        first = self._get_line(self._first, buffer)
-        last  = self._get_line(self._last, buffer)
+        first = get_line(self._first, buffer)
+        last  = get_line(self._last, buffer)
 
         if first > last: raise CommandLineException("The last line is before the first")
         if first < 0 or last >= buffer.get_line_count():
@@ -53,21 +59,38 @@ class CommandLine:
 
         return first, last
 
-    def _get_line(self, address: str, buffer) -> int:
-        place, offset = re.fullmatch(r"(.+?)([+-]\d+)?", address).groups()
-        offset        = int(offset or 0)
-
-        if place.isdecimal(): return max(int(place) - 1, 0) + offset
-        if place == "$":      return buffer.get_line_count() - 1 + offset
-        if place == ".":
-            return buffer.get_iter_at_mark( buffer.get_insert() ).get_line() + offset
-
-        lines = get_selected_lines(buffer)
-        if not lines: raise CommandLineException("Nothing is selected")
-
-        return lines[ place == "'>" ] + offset
 
 
+def get_line(address: str, buffer) -> int:
+    place, offset = re.fullmatch(r"(\d+|\.|\$|'<|'>)?([+-]\d+)?", address).groups()
+    offset        = int(offset or 0)
+
+    if not place or place == ".":
+        return buffer.get_iter_at_mark( buffer.get_insert() ).get_line() + offset
+
+    if place.isdecimal(): return max(int(place) - 1, 0) + offset
+    if place == "$":      return get_last_line(buffer) + offset
+
+    lines = get_selected_lines(buffer)
+    if not lines: raise CommandLineException("Nothing is selected")
+
+    return lines[ place == "'>" ] + offset
+
+def get_target(address: str, buffer) -> int:
+    """ The line to put others after, which is -1 for the start of the file. """
+    if not re.fullmatch(ADDRESS, address):
+        raise CommandLineException("The line to go after is missing, such as 20, $, or 0")
+
+    line = -1 if address == "0" else get_line(address, buffer)
+    if not -1 <= line < buffer.get_line_count():
+        raise CommandLineException("There aren't that many lines")
+
+    return line
+
+def get_last_line(buffer) -> int:
+    """ Gtk counts an empty line after the last line end, which isn't one in the file. """
+    line = buffer.get_line_count() - 1
+    return line - 1 if line and buffer.get_end_iter().starts_line() else line
 
 def get_selected_lines(buffer) -> tuple[int, int]:
     """ Returns None if nothing is selected. """

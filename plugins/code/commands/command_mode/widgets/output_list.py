@@ -19,6 +19,7 @@ from ..substitution import LineChange
 MAX_ROWS: int   = 5000
 MAX_PLACE: int  = 48
 MAX_TEXT: int   = 160
+MAX_ROW: int    = 1000
 # Note: How much to keep before the first match in lines that are too long.
 BEFORE: int     = 40
 
@@ -101,6 +102,11 @@ class OutputList(Gtk.ScrolledWindow):
 
     def add_message(self, text: str):
         self._add([ OutputRow(f"  {self._escape(text)}") ])
+
+    def add_messages(self, texts: list[str]):
+        self._add([
+            OutputRow(f"  {self._escape(text[:MAX_ROW])}") for text in texts[-MAX_ROWS:]
+        ])
 
     def add_error(self, text: str):
         self._add([ OutputRow(f"  <span foreground='{ERROR}'>{self._escape(text)}</span>") ])

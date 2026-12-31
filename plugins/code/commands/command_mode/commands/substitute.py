@@ -20,7 +20,8 @@ class Substitute:
         self._ask: callable = ask
 
 
-    def run(self, request: ModeRequest):
+    def run(self, request: ModeRequest, wanted: set[int] = None):
+        """ 'wanted' has the only lines to change, if it isn't for all that were given. """
         buffer = request.view.get_buffer()
 
         try:
@@ -32,6 +33,9 @@ class Substitute:
         line        = buffer.get_iter_at_mark( buffer.get_insert() ).get_line()
         first, last = request.lines or (line, line)
         changes     = substitution.find( get_text(buffer), first, last )
+
+        if not wanted is None:
+            changes = [ change for change in changes if change.line in wanted ]
 
         if not changes:
             request.show("Nothing to replace")

@@ -1,4 +1,5 @@
 # Python imports
+import re
 
 # Lib imports
 import gi
@@ -10,14 +11,19 @@ from libs.dto.states import SourceViewStates
 from libs.event_factory import Event_Factory
 
 from .commands import (
-    CommandLine, CommandLineException, GoTo, Help, ProjectSubstitute, Registry,
-    Substitute, Write, WriteAll
+    CommandLine, CommandLineException, GoTo, ProjectSubstitute, Registry, Shell,
+    get_builtin_commands
 )
 from .commands.command_line import get_selected_lines
-from .dto import CommandEntry, ModeRequest
+from .dto import ModeRequest
 from .project import FileChanger
-from .utils import FileOpener, ProjectRoot
+from .utils import FileOpener, PathCompleter, ProjectRoot
 from .widgets import CommandPanel
+
+
+
+EDIT           = re.compile(r"(?P<start>[\s:]*e\s+)(?P<path>.*)")
+MAX_NAMES: int = 100
 
 
 
@@ -32,14 +38,18 @@ class CommandMode:
         self.file_opener: FileOpener     = FileOpener()
         self.view                        = None
 
+        self._emit: callable             = None
         self._emit_to: callable          = None
         self._root: ProjectRoot          = ProjectRoot()
         self._changer: FileChanger       = FileChanger()
         self._go_to: GoTo                = GoTo()
-        self._project: ProjectSubstitute = ProjectSubstitute(self.panel.output, self._changer)
+        self._completer: PathCompleter   = PathCompleter()
+        self.project: ProjectSubstitute  = ProjectSubstitute(self.panel.output, self._changer)
+        self.shell: Shell                = Shell(self.panel.output, self.get_root)
         self._prompt                     = None
         self._window                     = None
         self._focus_id: int              = None
+        self._buffer_id: int             = None
 
         self._setup_signals()
         self._load_commands()
@@ -47,24 +57,16 @@ class CommandMode:
 
     def _setup_signals(self):
         self.panel.set_callbacks(self._run, self._cancel, self.leave)
+        self.panel.set_completer(self._complete)
         self.panel.output.set_callback(self._open)
-        self._changer.set_callback(self._get_files)
-        self._project.set_callbacks(self._ask, self._get_root)
+        self._changer.set_callback(self.get_files)
+        self.project.set_callbacks(self.ask, self.get_root)
 
     def _load_commands(self):
-        commands = [
-            ("s",    "Replaces text: s/old/new/, with flags g, i, and c",   Substitute(self._ask)),
-            ("P",    "Replaces in the project: P s/old/new/g, or P *.py s/old/new/g. "
-                     "P undo takes the last one back",                      self._project),
-            ("w",    "Saves the file",                                      Write()),
-            ("wa",   "Saves all files",                                     WriteAll(self._get_files)),
-            ("help", "Lists the commands",                                  Help(self.registry))
-        ]
-
-        for command in commands:
-            self.registry.add( CommandEntry(*command) )
+        for command in get_builtin_commands(self): self.registry.add(command)
 
     def set_event_hub(self, emit: callable, emit_to: callable):
+        self._emit    = emit
         self._emit_to = emit_to
         self.file_opener.set_event_hub(emit, emit_to)
 
@@ -85,13 +87,15 @@ class CommandMode:
 
         self.panel.open( "'<,'>" if lines and lines[0] < lines[1] else "" )
 
-        self._window   = view.get_toplevel()
-        self._focus_id = self._window.connect("set-focus", self._on_set_focus)
+        self._window    = view.get_toplevel()
+        self._focus_id  = self._window.connect("set-focus", self._on_set_focus)
+        self._buffer_id = view.connect("notify::buffer", self._on_buffer_set)
 
     def leave(self, is_focusing: bool = True):
         if not self.view: return
 
         self._window.disconnect(self._focus_id)
+        self.view.disconnect(self._buffer_id)
         while self._cancel(): ...
 
         view          = self.view
@@ -120,6 +124,17 @@ class CommandMode:
 
         # Note: The user went on elsewhere, such as to another pane.
         self.leave(is_focusing = False)
+
+    def _on_buffer_set(self, view, param):
+        # Note: Queued as the file could still be loading.
+        GLib.idle_add(self._tell_shown, view)
+
+    def _tell_shown(self, view) -> bool:
+        """ Plugins go by the view getting the focus, but we have it. """
+        if view is self.view:
+            self._emit( Event_Factory.create_event("focused_view", view = view) )
+
+        return False
 
     def _run(self, text: str):
         if not text.strip():
@@ -157,7 +172,7 @@ class CommandMode:
             leave = self.leave
         )
 
-    def _ask(self, prompt):
+    def ask(self, prompt):
         self._prompt = prompt
 
         prompt.start()
@@ -187,7 +202,7 @@ class CommandMode:
         if self._prompt: self._drop_prompt().accept()
 
     def _cancel(self) -> bool:
-        if self._project.stop():
+        if self.project.stop() or self.shell.stop():
             self.panel.output.add_message("Stopped")
             return True
 
@@ -196,17 +211,32 @@ class CommandMode:
         self._drop_prompt().cancel()
         return True
 
+    def _complete(self, text: str) -> str:
+        match = EDIT.fullmatch(text)
+        if not match: return None
+
+        path, names = self._completer.complete( match["path"], self.get_root() )
+        if len(names) > 1 and path == match["path"]: self._show_names(names)
+
+        return match["start"] + path
+
+    def _show_names(self, names: list[str]):
+        self.panel.output.show()
+        self.panel.output.add_messages( names[:MAX_NAMES] )
+        if len(names) > MAX_NAMES:
+            self.panel.output.add_message(f"... and {len(names) - MAX_NAMES} more")
+
     def _open(self, item: dict):
         if not self.file_opener.open(item):
             self.panel.output.add_error(f"Couldn't open: {item['path']}")
 
         self.panel.focus()
 
-    def _get_files(self) -> list:
+    def get_files(self) -> list:
         event = Event_Factory.create_event("get_files")
         self._emit_to("files", event)
 
         return event.response or []
 
-    def _get_root(self) -> str:
+    def get_root(self) -> str:
         return self._root.get( self.view.command.get_file(self.view) )

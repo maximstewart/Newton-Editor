@@ -17,16 +17,27 @@ above the line, until you leave.
 | `:P *.py s/old/new/g` | Only in files that match. `!*.py` leaves them out |
 | `:P undo` | Takes back the last replace in the project |
 | `:12` | Goes to a line. `$` is the last, and `.+5` is 5 further down |
+| `/pattern`, `?pattern` | Selects the next or previous match. `/` alone repeats |
+| `:5,10d` | Deletes lines |
+| `:5,10m 20`, `:5,10t 20` | Moves or copies lines to after line 20. `0` is the start |
+| `:g/pattern/d`, `:v/pattern/d` | Deletes the lines that match, or all others |
+| `:g/pattern/s/old/new/g` | Replaces only in lines that match |
+| `:sort` | Sorts lines. `n` is by number, `i` ignores case, `u` drops duplicates, and `:sort!` reverses |
+| `:!make` | Runs a shell command, and lists its output |
+| `:%!sort` | Replaces lines with what a shell command makes of them |
+| `:e path` | Opens a file, or starts a new one. `:e!` reloads the current one |
 | `:w`, `:wa` | Saves the file, or all of them |
+| `:q`, `:wq` | Closes the file, or saves it first. `:q!` drops unsaved changes |
+| `:bn`, `:bp` | Next or previous open file |
 | `:definition`, `:references`, `:implementations` | From `lsp_manager`, once its client is ready |
 | `:help` | Lists the commands |
 
 | Key | What it does |
 |---|---|
 | Up, Down | Earlier commands |
-| Tab | Switches between the line and the output |
+| Tab | Completes the path after `:e`, and otherwise switches between the line and the output |
 | Enter, or double click, on a match | Opens the file there |
-| Escape | Stops a search or cancels a question, and otherwise leaves |
+| Escape | Stops a search or shell command, or cancels a question, and otherwise leaves |
 
 
 ## Replacing
@@ -50,6 +61,26 @@ In the project:
   unless they already had changes that weren't.
 - Files that changed after they were listed are left alone, and so are read-only ones.
 - `:P undo` only knows the last replace, and only until Newton is closed.
+
+
+## Lines
+
+- `5,20`, `%`, and `'<,'>` go before any command that works on lines, not only `s`.
+- Without them, `d`, `m`, `t`, and `s` take the current line, and `g`, `v`, and `sort` the
+  whole file.
+- Each command is one undo step.
+- With more than 10 separate places to change, the whole text is replaced. Breakpoints
+  then stay on their line numbers instead of their text.
+- Deleted lines aren't put on the clipboard.
+
+
+## Shell commands
+
+- They run in your `$SHELL`, in the project folder. That's also where `:e` paths start.
+- They have no terminal and can't ask for anything, so `vim` or `sudo` won't work.
+- Escape, leaving command mode, or the next command stops them, with all they started.
+- The output keeps the last 5,000 lines.
+- `:%!command` leaves the text alone if the command fails.
 
 
 ## Adding commands

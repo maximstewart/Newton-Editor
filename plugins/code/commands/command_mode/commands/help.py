@@ -25,4 +25,6 @@ class Help:
             request.show(f":{command.name:<{width}}  {command.help}")
 
         request.show(f":{'12':<{width}}  Goes to a line")
-        request.show("Before s: % for the file, 5,20 for lines, '<,'> for the selection")
+        request.show(
+            "Lines go before a command: % for the file, 5,20 for lines, '<,'> for the selection"
+        )

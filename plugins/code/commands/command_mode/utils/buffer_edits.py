@@ -30,6 +30,13 @@ def apply_edits(buffer, edits: list[tuple]):
 
     buffer.end_user_action()
 
+def move_to_line(view, line: int):
+    buffer = view.get_buffer()
+    itr    = buffer.get_iter_at_line( min(max(line, 0), buffer.get_line_count() - 1) )
+
+    buffer.place_cursor(itr)
+    view.scroll_to_iter(itr, 0.2, False, 0, 0)
+
 def _replace_each(buffer, edits: list[tuple]):
     # Note: From the bottom up, so that offsets still to be used stay right.
     for start, end, new in reversed(edits):
