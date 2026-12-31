@@ -19,16 +19,25 @@ class RegisterDebugAdapterEvent(CodeEvent):
                 config to debug the file, or 'error' with why it can't be.
             get_server(config):             Returns a dict with a 'command' that
                 speaks the Debug Adapter Protocol, or a 'host' and 'port', or an
-                'error' with what the user must do to have it.
+                'error' with what the user must do to have it. With a 'host',
+                'help' tells what to do if nothing is there.
             get_launch_arguments(config):   Returns the server's launch arguments.
 
         It can also have these, for servers that need it.
             needs_terminal:   'True' has 'terminal' be the path of one to run the
                 program in. Else the server must ask us to run the program.
+            has_earlier_runs: 'True' if the server can still be running another
+                program, which must end before ours can start.
+            has_late_answers: 'True' if asking for variables fails until the server
+                has them.
+            unsupported:      Capabilities that the server claims to have, but
+                doesn't. It can also have 'stepOut'.
             evaluate_context: What to ask for if the user evaluates something.
             exception_kinds:  The filters to offer, if not all of them.
             adapt_breakpoint(breakpoint):  Returns what to send to the server.
             adapt_output(category, text):  Returns what to show in the console.
+            adapt_variable(variable):      Returns what to show of a variable, or
+                'None' to leave it out.
             get_stop_query(reason):        Returns what to evaluate to know more
                 about a stop, or an empty text.
             describe_stop(call, value):    Returns what to show about a stop, or an

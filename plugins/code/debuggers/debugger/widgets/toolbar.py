@@ -24,6 +24,7 @@ class Toolbar(Gtk.Box):
         self._on_action: callable = None
         self._on_select: callable = None
         self._is_updating: bool   = False
+        self._can_step_out: bool  = True
 
         self._setup_styling()
         self._setup_signals()
@@ -136,6 +137,9 @@ class Toolbar(Gtk.Box):
         self.configurations.set_active(index + 1)
         self._is_updating = False
 
+    def set_can_step_out(self, can_step_out: bool):
+        self._can_step_out = can_step_out
+
     def show_state(self, state: SessionState, message: str):
         is_stopped = state == SessionState.STOPPED
 
@@ -149,6 +153,8 @@ class Toolbar(Gtk.Box):
 
         for bttn in [self.step_over_bttn, self.step_into_bttn, self.step_out_bttn]:
             bttn.set_sensitive(is_stopped)
+
+        if not self._can_step_out: self.step_out_bttn.set_sensitive(False)
 
         self.show_message(message)
 

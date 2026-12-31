@@ -181,6 +181,7 @@ class Debugger:
         self.session      = Session(adapter, config)
 
         self.inspector.set_session(self.session)
+        self.panel.toolbar.set_can_step_out( self.session.can_step_out() )
         self.session.set_callbacks(
             SessionCallbacks(
                 on_state       = self._on_state,

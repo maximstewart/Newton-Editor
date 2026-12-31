@@ -26,6 +26,7 @@ REASONS: dict[str, str] = {
     "function breakpoint": "at a breakpoint",
     "step":                "after a step",
     "pause":               "as asked",
+    "paused":              "as asked",
     "entry":               "at the start",
     "goto":                "after a jump",
     "signal":              "by a signal"
@@ -52,6 +53,7 @@ class Session:
         self._capabilities: dict          = {}
         self._guard: StopGuard            = StopGuard()
         self._is_stopping: bool           = False
+        self._is_initialized: bool        = False
         # Note: Only until it's known what to tell about the stop.
         self._stop_reason: str            = ""
         self._exit_code: int              = None
@@ -60,7 +62,9 @@ class Session:
         self._stop_timeout_id: int        = None
 
         self.breakpoints: BreakpointSync  = BreakpointSync(adapter, self._client, self._capabilities)
-        self.lookup: Lookup               = Lookup(self._client, self._guard, self._capabilities)
+        self.lookup: Lookup               = Lookup(
+            adapter, self._client, self._guard, self._capabilities
+        )
 
         self._client.set_callbacks(self._on_event, self._on_request, self._on_lost)
 
@@ -82,24 +86,13 @@ class Session:
         try:
             self._client.start(server)
         except OSError as e:
-            self._end(f"Couldn't start the debug server: {e}")
+            self._end( server.get("help") or f"Couldn't start the debug server: {e}" )
             return
 
-        self._client.request(
-            "initialize",
-            {
-                "clientID":                     "newton",
-                "clientName":                   "Newton",
-                "adapterID":                    self.adapter.name,
-                "pathFormat":                   "path",
-                "linesStartAt1":                True,
-                "columnsStartAt1":              True,
-                "supportsVariableType":         True,
-                "supportsVariablePaging":       True,
-                "supportsRunInTerminalRequest": True
-            },
-            self._on_initialize
-        )
+        if self.adapter.get("has_earlier_runs", False):
+            self._end_earlier_run()
+        else:
+            self._initialize()
 
     def is_active(self) -> bool:
         return not self.state == SessionState.ENDED
@@ -109,6 +102,9 @@ class Session:
 
     def supports(self, capability: str) -> bool:
         return bool( self._capabilities.get(capability) )
+
+    def can_step_out(self) -> bool:
+        return not "stepOut" in self.adapter.get("unsupported", [])
 
     def resume(self):
         self._run("continue")
@@ -164,6 +160,36 @@ class Session:
         self.thread_id = thread_id
         self._request_frames()
 
+    def _end_earlier_run(self):
+        """ It would take ours down with it, if that starts in the meantime. """
+        def on_attach(body: dict, error: str):
+            if error:
+                # Note: There is none.
+                self._initialize()
+                return
+
+            self._client.request("terminate")
+
+        self._client.request("attach", {}, on_attach)
+
+    def _initialize(self):
+        self._is_initialized = True
+        self._client.request(
+            "initialize",
+            {
+                "clientID":                     "newton",
+                "clientName":                   "Newton",
+                "adapterID":                    self.adapter.name,
+                "pathFormat":                   "path",
+                "linesStartAt1":                True,
+                "columnsStartAt1":              True,
+                "supportsVariableType":         True,
+                "supportsVariablePaging":       True,
+                "supportsRunInTerminalRequest": True
+            },
+            self._on_initialize
+        )
+
     def _run(self, command: str):
         if not self.is_stopped(): return
 
@@ -200,7 +226,7 @@ class Session:
             self._fail(error)
             return
 
-        self._capabilities.update(body)
+        self._update_capabilities(body)
         self._callbacks.on_exceptions( self.breakpoints.get_filters() )
 
         # Note: It's answered once the breakpoints are in, or the program would
@@ -211,7 +237,17 @@ class Session:
             lambda body, error: self._fail(error) if error else None
         )
 
+    def _update_capabilities(self, capabilities: dict):
+        self._capabilities.update(capabilities)
+        for name in self.adapter.get("unsupported", []):
+            self._capabilities[name] = False
+
     def _on_event(self, name: str, body: dict):
+        if not self._is_initialized:
+            # Note: The earlier program is done.
+            if name == "terminated": self._initialize()
+            return
+
         match name:
             case "initialized":
                 self._configure()
@@ -224,7 +260,7 @@ class Session:
             case "process":
                 self._process_id = body.get("systemProcessId")
             case "capabilities":
-                self._capabilities.update( body.get("capabilities") or {} )
+                self._update_capabilities( body.get("capabilities") or {} )
             case "breakpoint":
                 self.breakpoints.handle_event(body)
             case "exited":
@@ -256,14 +292,20 @@ class Session:
 
     def _on_stopped(self, body: dict):
         reason = body.get("reason", "")
-        # Note: Such as the exception's type and message.
-        detail = ": ".join( dict.fromkeys( filter(None, [body.get("text"), body.get("description")]) ) )
+        # Note: Such as the exception's type and message. Some only repeat the reason.
+        detail = ": ".join( dict.fromkeys(
+            text for text in [body.get("text"), body.get("description")]
+            if text and not text.lower() == reason
+        ))
 
         self._guard.advance()
         self.breakpoints.clear_target()
         self.thread_id = body.get("threadId", self.thread_id)
 
-        if reason == "exception":
+        if self.is_stopped() and not detail:
+            # Note: Godot tells about a pause twice, but the calls come with the second.
+            text = self.message
+        elif reason == "exception":
             text = f"Stopped by an exception: {detail}" if detail else "Stopped by an exception"
         else:
             text = f"Stopped {REASONS.get(reason, reason)}"

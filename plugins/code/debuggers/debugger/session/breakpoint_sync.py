@@ -101,7 +101,8 @@ class BreakpointSync:
         self._client.request(
             "setBreakpoints",
             {
-                "source":      { "name": os.path.basename(path), "path": path },
+                # Note: Godot logs an error if there are no checksums.
+                "source":      { "name": os.path.basename(path), "path": path, "checksums": [] },
                 "breakpoints": [ self._to_dict(item) for item in breakpoints ]
             },
             on_response

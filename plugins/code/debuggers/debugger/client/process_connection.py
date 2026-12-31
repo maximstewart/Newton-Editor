@@ -63,7 +63,7 @@ class ProcessConnection:
         self._process.terminate()
         GLib.timeout_add(EXIT_TIMEOUT, self._on_exit_timeout)
 
-    def kill(self):
+    def kill(self, last_message: bytes = b""):
         if self._process.poll() is None: self._process.kill()
 
     def _on_exit_timeout(self) -> bool:

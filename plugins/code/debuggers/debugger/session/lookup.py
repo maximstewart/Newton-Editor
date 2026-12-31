@@ -7,12 +7,14 @@ from gi.repository import GLib
 
 # Application imports
 from ..client import DAPClient
-from ..dto import Frame, Variable
+from ..dto import Adapter, Frame, Variable
 from .stop_guard import StopGuard
 
 
 
 ASK_TIMEOUT: int   = 5000
+RETRY_DELAY: int   = 50
+MAX_RETRIES: int   = 20
 MAX_VARIABLES: int = 1000
 MAX_SIZE: int      = 500000
 
@@ -24,9 +26,12 @@ class Lookup:
         thing at a time, as debugpy takes five times as long for each otherwise.
     """
 
-    def __init__(self, client: DAPClient, guard: StopGuard, capabilities: dict):
+    def __init__(
+        self, adapter: Adapter, client: DAPClient, guard: StopGuard, capabilities: dict
+    ):
         super(Lookup, self).__init__()
 
+        self._adapter: Adapter   = adapter
         self._client: DAPClient  = client
         self._guard: StopGuard   = guard
         self._capabilities: dict = capabilities
@@ -77,6 +82,7 @@ class Lookup:
 
         def on_body(body: dict):
             self._variables[reference] = body
+            found                      = self._adapt( body.get("variables") or [] )
 
             if body.get("error"):
                 # Note: Such as for a thread that's busy outside of the language.
@@ -93,11 +99,11 @@ class Lookup:
                     expression = self._get_expression(reference, variable),
                     container  = reference
                 )
-                for variable in (body.get("variables") or [])[:MAX_VARIABLES]
+                for variable in found[:MAX_VARIABLES]
             ]
-            self._note_sizes( body.get("variables") or [] )
+            self._note_sizes(found)
 
-            count = max( size, len( body.get("variables") or [] ) ) - len(variables)
+            count = max( size, len(found) ) - len(variables)
             if count > 0: variables.append( Variable(name = f"{count} more...") )
 
             on_variables(variables)
@@ -111,12 +117,15 @@ class Lookup:
         """ 'context' is 'watch', or 'repl' which can also run statements. """
         def on_body(body: dict):
             error = self._shorten( body.get("error") or "" )
+            body  = next( iter( self._adapt([{
+                **body, "name": expression, "value": body.get("result") or ""
+            }]) ), {} )
             self._note_sizes([body])
 
             on_variable(
                 Variable(
                     name       = expression,
-                    value      = error or body.get("result") or "",
+                    value      = error or body.get("value") or "",
                     type       = body.get("type") or "",
                     reference  = body.get("variablesReference", 0),
                     expression = "" if error else expression
@@ -180,17 +189,31 @@ class Lookup:
         command, arguments, on_body = self._waiting.pop(0)
 
         def on_answer(body: dict):
+            nonlocal retries
+
             self._clear_timeout()
+            if command == "variables" and body.get("error") and retries:
+                retries -= 1
+                GLib.timeout_add( RETRY_DELAY, self._answer, self._guard.wrap(send), {} )
+                return
+
             on_body(body)
             self._ask_next()
 
-        known = self._variables.get( arguments.get("variablesReference") )
+        def send(body: dict):
+            self._send( command, arguments, self._guard.wrap(on_answer) )
+
+        retries = MAX_RETRIES if self._adapter.get("has_late_answers", False) else 0
+        known   = self._variables.get( arguments.get("variablesReference") )
         if command == "variables" and known:
             # Note: Queued as callers expect to be done by the time of an answer.
             GLib.idle_add( self._answer, self._guard.wrap(on_answer), known )
             return
 
-        request_id = self._client.request( command, arguments, self._guard.wrap(on_answer) )
+        send({})
+
+    def _send(self, command: str, arguments: dict, on_response: callable):
+        request_id = self._client.request(command, arguments, on_response)
 
         if self._capabilities.get("supportsCancelRequest"):
             self._timeout_id = GLib.timeout_add(ASK_TIMEOUT, self._cancel, request_id)
@@ -209,6 +232,10 @@ class Lookup:
     def _answer(self, on_response: callable, body: dict) -> bool:
         on_response(body, "")
         return False
+
+    def _adapt(self, variables: list[dict]) -> list[dict]:
+        adapt = self._adapter.get("adapt_variable", lambda variable: variable)
+        return [ item for item in map(adapt, variables) if item ]
 
     def _note_sizes(self, variables: list[dict]):
         for variable in variables:

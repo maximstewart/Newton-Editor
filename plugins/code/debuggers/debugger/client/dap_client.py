@@ -89,19 +89,29 @@ class DAPClient:
         """ Same, but doesn't leave the server time to clean up. """
         self._is_closed = True
         self._waiting.clear()
-        if self._connection: self._connection.kill()
+        if not self._connection: return
+
+        self._connection.kill( self._encode({
+            "seq":       1,
+            "type":      "request",
+            "command":   "disconnect",
+            "arguments": { "terminateDebuggee": True }
+        }) )
 
     def _send(self, message: dict):
         if self._is_closed: return
 
         logger.debug(f"Debugger, sent: {message}")
-        data = json.dumps(message).encode()
 
         try:
-            self._connection.send( f"Content-Length: {len(data)}\r\n\r\n".encode() + data )
+            self._connection.send( self._encode(message) )
         except (OSError, ValueError) as e:
             # Note: The thread that reads notices too, and tells why.
             logger.debug(f"Debugger: Couldn't send: {repr(e)}")
+
+    def _encode(self, message: dict) -> bytes:
+        data = json.dumps(message).encode()
+        return f"Content-Length: {len(data)}\r\n\r\n".encode() + data
 
     @daemon_threaded
     def _read_messages(self):

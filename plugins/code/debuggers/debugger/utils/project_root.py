@@ -7,6 +7,11 @@ from pathlib import Path
 
 
 
+# Note: '.git' is a file in submodules and worktrees.
+MARKERS: list[str] = [".git", "project.godot"]
+
+
+
 class ProjectRoot:
     """ Remembers the folder to search in, as unsaved files don't have one. """
 
@@ -25,7 +30,6 @@ class ProjectRoot:
 
     def _find(self, folder: Path) -> str:
         for path in [folder, *folder.parents]:
-            # Note: It's a file in submodules and worktrees.
-            if (path / ".git").exists(): return str(path)
+            if any( (path / name).exists() for name in MARKERS ): return str(path)
 
         return str(folder)
