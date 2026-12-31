@@ -61,12 +61,24 @@ class Launcher:
         if root and self._projects.open(root): self._show_configurations()
 
     def start(self):
+        self._start(self._get_options)
+
+    def start_at(self, line: int):
+        """ Runs only what's at that line of the active file, such as a test. """
+        self._start( lambda: self._get_file_options(line) )
+
+    def get_line_action(self, file) -> str:
+        """ Returns what to call it, or an empty text if that can't be done. """
+        adapter = self._options.get_adapter(file)
+        return adapter.get("get_line_action", lambda file: "")(file) if adapter else ""
+
+    def _start(self, get_options: callable):
         if self._builder.is_active(): return
 
         self.update_project()
 
         try:
-            adapter, config = self._get_options()
+            adapter, config = get_options()
         except ValueError as e:
             self._panel.toolbar.show_message( str(e) )
             return
@@ -110,6 +122,14 @@ class Launcher:
         if selected: return self._options.for_configuration(selected, root)
 
         return self._options.for_file( self._get_active_file(), root )
+
+    def _get_file_options(self, line: int) -> tuple[Adapter, RunConfig]:
+        adapter, config = self._options.for_file(
+            self._get_active_file(), self._projects.root
+        )
+        config.line     = line
+
+        return adapter, config
 
     def _get_active_file(self):
         view = self._file_opener.get_active_view()

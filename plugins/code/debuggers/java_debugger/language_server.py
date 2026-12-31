@@ -38,6 +38,13 @@ class LanguageServer:
 
         return event.response
 
+    def get_symbols(self, path: str, on_done: callable):
+        """ Same as for commands, but gets what the file defines. """
+        event = Event_Factory.create_event(
+            "get_lsp_symbols", lang_id = LANG_ID, path = path, on_done = on_done
+        )
+        self._emit_to("lsp_manager", event)
+
     def run(self, command: str, arguments: list, on_done: callable):
         """ 'on_done' gets the result, and an error or an empty text. """
         if not self.get_client():

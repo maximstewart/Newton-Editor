@@ -14,7 +14,7 @@ class RegisterDebugAdapterEvent(CodeEvent):
         Adds a language that can be debugged.
 
         The handler needs these. A config has 'name', 'program', 'arguments',
-        'folder', 'environment', and 'terminal'.
+        'folder', 'environment', 'terminal', and 'line'.
             get_default_config(file, root): Returns a dict of what to set in the
                 config to debug the file, or 'error' with why it can't be.
             get_server(config):             Returns a dict with a 'command' that
@@ -24,6 +24,9 @@ class RegisterDebugAdapterEvent(CodeEvent):
             get_launch_arguments(config):   Returns the server's launch arguments.
 
         It can also have these, for servers that need it.
+            get_line_action(file):         Returns the text of a menu item that runs
+                what's at the clicked line, such as a test. Empty if the file has
+                nothing like that. The config then has the 'line'.
             prepare(config, on_done):      Gets things ready that take a while.
                 'on_done' gets an error or an empty text, in the main thread. The
                 rest is only asked for after that.

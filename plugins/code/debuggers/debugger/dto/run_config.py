@@ -19,3 +19,5 @@ class RunConfig:
     build: str                  = ""
     # Note: The path of one, if the server wants to have it.
     terminal: str               = ""
+    # Note: Starts at 0. What's there gets run, instead of all of the program.
+    line: int                   = None

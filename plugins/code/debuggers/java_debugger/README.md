@@ -38,7 +38,12 @@ Newton-LSP without a container, and hasn't been tested.
 2. Have its full path in `bundles`, in
    `java_lsp_client/config/lsp-server-config.json`. It's set to version 0.53.1, so
    **change it there too if you use another version**.
-3. Load these plugins: `lsp_manager`, `java_lsp_client`, `debugger`, and
+3. For JUnit tests, put `junit-platform-console-standalone-<version>.jar` in the same
+   folder. It's found by its name, and the latest one is used, so it isn't set
+   anywhere. It's on
+   [Maven Central](https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/)
+   too. Version 1.14.5 was tested with projects that use JUnit 4, 5, and 6.
+4. Load these plugins: `lsp_manager`, `java_lsp_client`, `debugger`, and
    `java_debugger`.
 
 The container must have `~/.config/lsps` and your projects mounted **at the same
@@ -55,6 +60,16 @@ also needs `python3` and `pkill`, which the Newton-LSP image has.
 In a saved configuration, the program is that same `.java` file, not a class name.
 Its arguments go to the program. Options for Java itself can be set in the
 environment, such as `JDK_JAVA_OPTIONS=-Xmx512m`.
+
+
+### JUnit tests
+- Right click in a test, and pick "Debug Test Here". Outside of a test method, it runs
+  all of the class.
+- Start runs all tests of the file, if it has no `main` method. So does a saved
+  configuration for it. Its arguments then go to JUnit's
+  [console launcher](https://docs.junit.org/current/user-guide/#running-tests-console-launcher),
+  such as `--include-tag=fast`.
+- The results are printed in the console.
 
 
 ## Quirks
@@ -103,8 +118,13 @@ don't matter to it. If they do, Java prints `Unresolved compilation problem`.
 - "Caught" also stops at those that Java's own code throws. Only its class loaders
   are left out, as they'd stop it on every start.
 
+- In tests, only failed assertions can be stopped at, with "Caught". JUnit has other
+  exceptions itself while it starts. If a test fails by another one, the console tells
+  where it was thrown.
+
 ### Stepping and the call stack
 - Stepping skips Java's own packages: `java`, `javax`, `jdk`, `sun`, and `com.sun`.
+  Those of JUnit and Hamcrest are skipped too.
 - Calls in libraries are listed, but can't be opened.
 
 ### The end of the program
@@ -114,8 +134,15 @@ don't matter to it. If they do, Java prints `Unresolved compilation problem`.
   `pkill` in the container, by the debug address in its command. If Newton crashes,
   `relay.py` notices, and has the server end it.
 
+### Tests
+- The launcher's jar comes first on the classpath, so tests run with its JUnit
+  version, not with the project's.
+- Module settings (`module-info.java`) are ignored for tests.
+- What Maven's Surefire is set to in the `pom.xml` isn't used.
+- Test methods from a parent class only run with all of the class.
+
 ### Not supported
-- JUnit tests.
+- Other test libraries, such as TestNG.
 - Attaching to a program that's already running.
 - Applying edits while it runs. Stop it, and start it again.
 - More than one `main` per file: the first one found is used.
@@ -129,6 +156,7 @@ don't matter to it. If they do, Java prints `Unresolved compilation problem`.
 | The Java client can't debug... | The jar wasn't loaded. Check its path in `bundles`, then restart the client. |
 | The Java client runs for another folder... | The file isn't in the client's folder. Restart the client with the right one. |
 | The container of the language server has no... | The file's folder isn't mounted. Move the project, or mount it. |
-| There's no main method in... | Open the file that has it. If it does have one, jdtls may still be loading. |
+| There's no main method or JUnit test in... | Open the file that has it. If it does have one, jdtls may still be loading. |
+| Tests need the ... jar | See step 3 of the setup. |
 | The Java client doesn't have ... in a project | jdtls has no classpath for it. See "Loose files", or check the LSP log. |
 | The language server couldn't build the project | The LSP log tells why. |

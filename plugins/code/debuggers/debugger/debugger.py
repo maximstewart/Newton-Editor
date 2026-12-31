@@ -135,16 +135,21 @@ class Debugger:
 
     def add_menu_items(self, buffer, menu: Gtk.Menu):
         view = self.file_opener.get_active_view()
-        if not self._is_active() or not self.session.is_stopped(): return
-        if not view or not view.get_buffer() is buffer:            return
-
         path = self.breakpoints.get_path(buffer)
-        if not path: return
+        if not path or not view or not view.get_buffer() is buffer: return
 
         line = self.editor.get_clicked_line(view)
-        item = Gtk.MenuItem(label = "Run to Here")
+        if not self._is_active():
+            label = self.launcher.get_line_action( self.file_opener.get_file(path) )
+            run   = lambda widget: self.launcher.start_at(line)
+        else:
+            label = "Run to Here" if self.session.is_stopped() else ""
+            run   = lambda widget: self.session.run_to(path, line)
 
-        item.connect( "activate", lambda widget: self.session.run_to(path, line) )
+        if not label: return
+
+        item = Gtk.MenuItem(label = label)
+        item.connect("activate", run)
         menu.prepend( Gtk.SeparatorMenuItem() )
         menu.prepend(item)
 

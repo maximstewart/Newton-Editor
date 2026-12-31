@@ -3,12 +3,13 @@
 # Lib imports
 
 # Application imports
+from .lsp.config import get_file_uri
 from .session import Session
 
 
 
 class ServerCommands:
-    """ Runs commands of servers for other plugins. """
+    """ Runs commands of servers, and asks them things, for other plugins. """
 
     def __init__(self):
         super(ServerCommands, self).__init__()
@@ -26,9 +27,7 @@ class ServerCommands:
 
     def run(self, session: Session, event):
         """ Can be given no session, if there is none for the language. """
-        if not session or not session.is_ready():
-            event.on_done(None, f"The '{event.lang_id}' client isn't running")
-            return
+        if not self._is_running(session, event): return
 
         if not session.can_run(event.command):
             event.on_done(None, f"The server doesn't know the command '{event.command}'")
@@ -38,7 +37,22 @@ class ServerCommands:
             self._update_files(session, event)
             return
 
-        self._send(session, event)
+        self._run(session, event)
+
+    def get_symbols(self, session: Session, event):
+        """ Same as for commands, but asks for the symbols of a file. """
+        if not self._is_running(session, event): return
+
+        is_sent = session.send(
+            "_lsp_document_symbols", { "uri": get_file_uri(event.path) }
+        )
+        self._await_answer(session, event, is_sent)
+
+    def _is_running(self, session: Session, event) -> bool:
+        if session and session.is_ready(): return True
+
+        event.on_done(None, f"The '{event.lang_id}' client isn't running")
+        return False
 
     def _update_files(self, session: Session, event):
         pending = (session, event)
@@ -52,16 +66,19 @@ class ServerCommands:
             if not pending in self._pending: return
 
             self._pending.remove(pending)
-            self._send(session, event)
+            self._run(session, event)
 
         self._pending.append(pending)
         session.file_watch.check(on_checked)
 
-    def _send(self, session: Session, event):
+    def _run(self, session: Session, event):
         is_sent = session.send("_lsp_execute_command", {
             "command":   event.command,
             "arguments": event.arguments
         })
+        self._await_answer(session, event, is_sent)
+
+    def _await_answer(self, session: Session, event, is_sent: bool):
         if not is_sent:
             event.on_done(None, "The server couldn't be asked")
             return

@@ -8,14 +8,18 @@ from pathlib import Path
 # Application imports
 from .container import Container
 from .java_program import JavaProgram
+from .junit import has_tests
 from .language_server import NO_CLIENT, LanguageServer
 from .program_setup import ProgramSetup
 
 
 
 RELAY: str         = Path(__file__).with_name("relay.py").read_text()
-# Note: Stepping into the code of Java itself is rarely of interest.
-SKIPPED: list[str] = ["java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*"]
+# Note: Stepping into the code of Java or JUnit is rarely of interest.
+SKIPPED: list[str] = [
+    "java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*",
+    "org.junit.*", "junit.*", "org.opentest4j.*", "org.hamcrest.*"
+]
 
 
 
@@ -45,6 +49,10 @@ class JavaAdapter:
 
         return { "program": file.fpath, "folder": client.workspace_path }
 
+    def get_line_action(self, file) -> str:
+        text = file.buffer.get_text( *file.buffer.get_bounds(), True )
+        return "Debug Test Here" if has_tests(text) else ""
+
     def prepare(self, config, on_done: callable):
         self._config = config
         self._mark   = ""
@@ -61,7 +69,7 @@ class JavaAdapter:
                 on_done(error)
                 return
 
-            setup = ProgramSetup(self._server, config.program)
+            setup = ProgramSetup(self._server, config)
             setup.set_callback(on_started)
             setup.start()
 
@@ -84,7 +92,7 @@ class JavaAdapter:
             "projectName": self._program.project_name,
             "modulePaths": self._program.module_paths,
             "classPaths":  self._program.class_paths,
-            "args":        shlex.join(config.arguments),
+            "args":        shlex.join( self._program.arguments + config.arguments ),
             "cwd":         config.folder,
             "env":         config.environment,
             "console":     "integratedTerminal",
