@@ -7,8 +7,9 @@ import logging
 from libs.controllers.controller_base import ControllerBase
 from libs.event_factory import Event_Factory, Code_Event_Types
 
+from .client_launcher import ClientLauncher
 from .diagnostics import Diagnostics
-from .dto import ClientConfig, PositionQuery
+from .dto import PositionQuery
 from .events import (
     GetLspClientEvent, GetLspSourceEvent, GetLspSymbolsEvent, RegisterLspClientEvent,
     RunLspCommandEvent, UnregisterLspClientEvent
@@ -56,6 +57,9 @@ class LSPManager(ControllerBase):
         self.dialog: Dialog             = Dialog()
         self.locations: LocationsDialog = LocationsDialog()
         self.sessions: SessionManager   = SessionManager()
+        self.launcher: ClientLauncher   = ClientLauncher(
+            self.sessions, self.dialog.tabs, self.log
+        )
         self.diagnostics: Diagnostics   = Diagnostics()
         self.fixes: Fixes               = Fixes(self.log)
         self.symbols: Symbols           = Symbols(self.log)
@@ -81,19 +85,16 @@ class LSPManager(ControllerBase):
         self.symbols.set_event_hub(self.emit)
         self.symbols.set_callbacks(self._get_active, self._goto)
 
-        self.dialog.form.connect("create-client", self._on_create_client)
-        self.dialog.form.connect("close-client", self._on_close_client)
-
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
         if isinstance(event, RegisterLspClientEvent):
             self.registry.register_handler(event.lang_id, event.handler)
             self.sessions.register_client(event.lang_id, event.client)
-            self.dialog.form.add_client_listing(event.lang_id, event.lang_config)
+            self.launcher.register(event.lang_id, event.lang_config)
         elif isinstance(event, UnregisterLspClientEvent):
             self.sessions.close(event.lang_id)
             self.registry.unregister_handler(event.lang_id)
             self.sessions.unregister_client(event.lang_id)
-            self.dialog.form.remove_client_listing(event.lang_id)
+            self.launcher.unregister(event.lang_id)
         elif isinstance(event, GetLspClientEvent):
             session        = self.sessions.get(event.lang_id)
             event.response = session.config if session and session.is_ready() else None
@@ -197,34 +198,11 @@ class LSPManager(ControllerBase):
         handler = self.registry.get_handler(session.lang_id)
         handler._handle_definition([ location ], session.client)
 
-    def _on_create_client(self, form, lang_id: str):
-        try:
-            init_opts = form.get_init_opts()
-        except ValueError as e:
-            self.log.error(lang_id, f"The config isn't valid JSON: {e}")
-            return
-
-        config = ClientConfig(
-            lang_id        = lang_id,
-            workspace_path = form.get_workspace_path(),
-            init_opts      = init_opts,
-            address        = form.get_address(),
-            port           = form.get_port()
-        )
-        if not self.sessions.create(config): return
-
-        self.log.info(lang_id, f"Client is connecting to {config.address}:{config.port}")
-        form.set_client_active(lang_id, True)
-
-    def _on_close_client(self, form, lang_id: str):
-        self.sessions.close(lang_id)
-
     def _on_closed(self, session: Session):
         self.diagnostics.clear(session.lang_id)
         self.symbols.handle_closed(session)
         self.commands.handle_closed(session)
         self.response_cache.clear()
-        self.dialog.form.set_client_active(session.lang_id, False)
 
         if session.failure:
             self.log.error(session.lang_id, f"Language server stopped: {session.failure}")

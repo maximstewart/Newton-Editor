@@ -55,6 +55,7 @@ class Session:
         self._on_response: callable  = None
         self._on_closed: callable    = None
         self._on_error: callable     = None
+        self._on_state: callable     = None
         # Note: Why the session ended by itself. Empty if the user closed it.
         self.failure: str            = ""
         self._timeout_id: int        = None
@@ -78,6 +79,10 @@ class Session:
         self._on_closed   = on_closed
         self._on_error    = on_error
 
+    def set_state_callback(self, on_state: callable):
+        """ Gets the session each time its state changes. """
+        self._on_state = on_state
+
     def is_ready(self) -> bool:
         return self.state == SessionState.READY
 
@@ -99,7 +104,7 @@ class Session:
         if not self.state == SessionState.INITIALIZING: return
 
         self._clear_timeout()
-        self.state = SessionState.READY
+        self._set_state(SessionState.READY)
 
     def send(self, method: str, data: dict) -> bool:
         if not self.is_ready():
@@ -121,7 +126,7 @@ class Session:
 
         self._clear_timeout()
         self.documents.reset()
-        self.state = SessionState.CLOSING
+        self._set_state(SessionState.CLOSING)
 
         if not is_connected or not self._call("send_shutdown_request"):
             self._finish()
@@ -135,6 +140,10 @@ class Session:
 
         self._call("send_exit_notification")
         self._finish()
+
+    def _set_state(self, state: SessionState):
+        self.state = state
+        self._on_state(self)
 
     def _call(self, method: str, *args) -> bool:
         try:
@@ -192,7 +201,7 @@ class Session:
         if not response.get("type") == "connected":   return
         if self.state == SessionState.CLOSING: return
 
-        self.state = SessionState.INITIALIZING
+        self._set_state(SessionState.INITIALIZING)
         self._set_timeout(INITIALIZE_TIMEOUT, self._on_initialize_timeout)
         self._call("send_initialize_message")
 
@@ -271,7 +280,7 @@ class Session:
 
         self._clear_timeout()
         self.documents.reset()
-        self.state = SessionState.CLOSED
+        self._set_state(SessionState.CLOSED)
 
         self._stop_client()
         self._on_closed(self)

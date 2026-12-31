@@ -26,12 +26,14 @@ class SessionManager:
         self._on_response: callable                      = None
         self._on_closed: callable                        = None
         self._on_error: callable                         = None
+        self._on_state: callable                         = None
         self._sessions: dict[str, Session]               = {}
         self._client_classes: dict[str, type[LSPClient]] = {}
 
 
     def _setup_signals(self, session: Session):
         session.set_callbacks(self._on_response, self._handle_closed, self._on_error)
+        session.set_state_callback(self._on_state)
 
     def set_callbacks(
         self, on_response: callable, on_closed: callable, on_error: callable
@@ -39,6 +41,9 @@ class SessionManager:
         self._on_response = on_response
         self._on_closed   = on_closed
         self._on_error    = on_error
+
+    def set_state_callback(self, on_state: callable):
+        self._on_state = on_state
 
     def register_client(self, lang_id: str, client_cls: type[LSPClient]):
         self._client_classes[lang_id] = client_cls or LSPClient

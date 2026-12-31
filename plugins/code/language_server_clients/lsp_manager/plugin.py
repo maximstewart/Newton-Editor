@@ -106,19 +106,25 @@ class Plugin(PluginCode):
 
     def _load_dialog(self):
         self.lsp_manager.map_parent( self.request_ui_element("main-window") )
+        self.lsp_manager.dialog.tabs.set_view_callbacks(
+            self._create_view, self._remove_view
+        )
 
+    def _unload_dialog(self):
+        self.lsp_manager.dialog.tabs.remove_all()
+
+    def _create_view(self) -> tuple:
         event = Event_Factory.create_event(
             "create_source_view",
             state = SourceViewStates.INDEPENDENT
         )
         self.emit_to("source_views", event)
 
-        scrolled_win, source_view = event.response
-        self.lsp_manager.dialog.form.set_source_view(scrolled_win, source_view)
+        return event.response
 
-    def _unload_dialog(self):
+    def _remove_view(self, source_view):
         event = Event_Factory.create_event(
             "remove_source_view",
-            view = self.lsp_manager.dialog.form.source_view
+            view = source_view
         )
         self.emit_to("source_views", event)

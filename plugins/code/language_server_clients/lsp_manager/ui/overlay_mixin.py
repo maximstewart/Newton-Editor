@@ -11,6 +11,7 @@ class OverlayMixin:
 
     _parent                = None
     _size_allocate_id: int = None
+    _show_id: int          = None
 
 
     def _on_delete_event(self, widget, eve) -> bool:
@@ -19,6 +20,13 @@ class OverlayMixin:
         return True
 
     def _on_parent_resize(self, parent, allocation):
+        self._fit_to_parent(parent)
+
+    def _on_show(self, widget):
+        # Note: The parent might not have been resized since we got it, or moved.
+        self._fit_to_parent(self._parent)
+
+    def _fit_to_parent(self, parent):
         parent_x,     \
         parent_y      = parent.get_position()
         parent_width, \
@@ -38,6 +46,7 @@ class OverlayMixin:
     def map_parent(self, parent):
         self._parent           = parent
         self._size_allocate_id = parent.connect("size-allocate", self._on_parent_resize)
+        self._show_id          = self.connect("show", self._on_show)
 
         self.set_transient_for(parent)
 
@@ -45,7 +54,9 @@ class OverlayMixin:
         if not self._parent: return
 
         self._parent.disconnect(self._size_allocate_id)
+        self.disconnect(self._show_id)
         self.set_transient_for(None)
 
         self._parent           = None
         self._size_allocate_id = None
+        self._show_id          = None

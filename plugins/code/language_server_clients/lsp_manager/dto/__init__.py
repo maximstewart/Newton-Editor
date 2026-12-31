@@ -6,3 +6,4 @@ from .client_config import ClientConfig
 from .feature import Feature
 from .fix_request import FixRequest
 from .position_query import PositionQuery
+from .project import Project
