@@ -14,26 +14,22 @@ class Autopairs:
         wrap_block = self.get_wrap_block(char_str)
         if not wrap_block: return False
 
-        self.wrap(buffer, wrap_block)
+        buffer.buffer_action_as_user(self.wrap, buffer, wrap_block)
 
         return True
 
     def wrap(self, buffer, wrap_block: tuple):
-        try:
-            buffer.begin_user_action()
+        if buffer.is_multi_insert:
+            self._wrap_multi(buffer, wrap_block)
+            return
 
-            if buffer.is_multi_insert:
-                self._wrap_multi(buffer, wrap_block)
-            else:
-                self._wrap_between(
-                    buffer,
-                    buffer.get_insert(),
-                    buffer.get_selection_bound(),
-                    buffer.get_has_selection(),
-                    wrap_block
-                )
-        finally:
-            buffer.end_user_action()
+        self._wrap_between(
+            buffer,
+            buffer.get_insert(),
+            buffer.get_selection_bound(),
+            buffer.get_has_selection(),
+            wrap_block
+        )
 
     def _wrap_multi(self, buffer, wrap_block: tuple):
         buffer.clear_insert_mark_highlights()

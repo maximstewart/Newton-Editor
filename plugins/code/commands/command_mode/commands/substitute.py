@@ -6,7 +6,7 @@
 from ..dto import ModeRequest
 from ..prompts import ChangePrompt
 from ..substitution import LineChange, Substitution, SubstitutionException
-from ..utils.buffer_edits import apply_edits, get_text, is_editable
+from ..utils.buffer_edits import FAILED, apply_edits, get_text, is_editable
 
 
 
@@ -58,7 +58,9 @@ class Substitute:
             request.show("Nothing was replaced")
             return
 
-        apply_edits(buffer, edits)
+        if not apply_edits(buffer, edits):
+            request.fail(FAILED)
+            return
 
         # Note: The last line that changed, as in nvim.
         moved  = sum( len(new) - (end - start) for start, end, new in edits )

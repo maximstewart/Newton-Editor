@@ -22,21 +22,20 @@ class Commenter(CodeCommentTagsMixin):
         start_tag += " "
         end_tag    = end_tag or ""
 
-        try:
-            buffer.begin_user_action()
+        buffer.buffer_action_as_user(self._toggle, buffer, start_tag, end_tag)
 
-            if buffer.is_multi_insert:
-                self._toggle_multi(buffer, start_tag, end_tag)
-            else:
-                line_range = self._get_line_range(
-                    buffer,
-                    buffer.get_insert(),
-                    buffer.get_selection_bound(),
-                    buffer.get_has_selection()
-                )
-                self._toggle_lines(buffer, [line_range], start_tag, end_tag)
-        finally:
-            buffer.end_user_action()
+    def _toggle(self, buffer, start_tag: str, end_tag: str):
+        if buffer.is_multi_insert:
+            self._toggle_multi(buffer, start_tag, end_tag)
+            return
+
+        line_range = self._get_line_range(
+            buffer,
+            buffer.get_insert(),
+            buffer.get_selection_bound(),
+            buffer.get_has_selection()
+        )
+        self._toggle_lines(buffer, [line_range], start_tag, end_tag)
 
     def _toggle_multi(self, buffer, start_tag: str, end_tag: str):
         buffer.clear_insert_mark_highlights()

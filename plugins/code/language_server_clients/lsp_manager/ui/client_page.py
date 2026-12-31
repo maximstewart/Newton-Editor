@@ -12,6 +12,8 @@ from gi.repository import GtkSource
 from gi.repository import Pango
 
 # Application imports
+from core.widgets.code.source_buffer import SourceBuffer
+
 from ..dto import Project
 from ..lsp.config import get_lsp_host_addr, get_lsp_host_port
 from .project_list import ProjectList
@@ -176,10 +178,12 @@ class ClientPage(Gtk.Grid):
         self._on_forget = on_forget
 
     def set_source_view(self, scrolled_win: Gtk.ScrolledWindow, source_view):
-        buffer           = source_view.get_buffer()
+        # Note: Plugins expect ours, and views start with one from Gtk.
+        buffer           = SourceBuffer()
         language         = GtkSource.LanguageManager.get_default().get_language("json")
         self.source_view = source_view
 
+        source_view.set_buffer(buffer)
         buffer.set_language(language)
         buffer.set_style_scheme(source_view.syntax_theme)
 

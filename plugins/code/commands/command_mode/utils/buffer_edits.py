@@ -7,6 +7,7 @@ from ..dto import FileChange
 
 
 
+FAILED: str    = "Changing the text failed, undo takes back what was changed"
 # Note: Plugins go through the whole text on each edit, also on undoing them.
 MAX_EDITS: int = 10
 
@@ -19,16 +20,15 @@ def is_editable(buffer) -> bool:
     # Note: Library code is made read-only by a tag over all of it.
     return buffer.get_start_iter().editable(True)
 
-def apply_edits(buffer, edits: list[tuple]):
-    """ As one undo step. Edits are as in 'FileChange'. """
-    buffer.begin_user_action()
+def apply_edits(buffer, edits: list[tuple]) -> bool:
+    """
+        As one undo step. Edits are as in 'FileChange'. Returns False if it failed, which
+        can leave some of them made.
+    """
+    replace = _replace_all if len(edits) > MAX_EDITS else _replace_each
 
-    if len(edits) > MAX_EDITS:
-        _replace_all(buffer, edits)
-    else:
-        _replace_each(buffer, edits)
-
-    buffer.end_user_action()
+    # Note: Errors only get logged there, and it returns None then.
+    return bool( buffer.buffer_action_as_user(replace, buffer, edits) )
 
 def move_to_line(view, line: int):
     buffer = view.get_buffer()
@@ -37,7 +37,7 @@ def move_to_line(view, line: int):
     buffer.place_cursor(itr)
     view.scroll_to_iter(itr, 0.2, False, 0, 0)
 
-def _replace_each(buffer, edits: list[tuple]):
+def _replace_each(buffer, edits: list[tuple]) -> bool:
     # Note: From the bottom up, so that offsets still to be used stay right.
     for start, end, new in reversed(edits):
         if not start == end:
@@ -47,7 +47,9 @@ def _replace_each(buffer, edits: list[tuple]):
 
         if new: buffer.insert(buffer.get_iter_at_offset(start), new, -1)
 
-def _replace_all(buffer, edits: list[tuple]):
+    return True
+
+def _replace_all(buffer, edits: list[tuple]) -> bool:
     text   = FileChange( text = get_text(buffer), edits = edits ).get_new_text()
     itr    = buffer.get_iter_at_mark( buffer.get_insert() )
     line   = itr.get_line()
@@ -59,3 +61,5 @@ def _replace_all(buffer, edits: list[tuple]):
     itr = buffer.get_iter_at_line( min(line, buffer.get_line_count() - 1) )
     itr.forward_chars( min( column, max(itr.get_chars_in_line() - 1, 0) ) )
     buffer.place_cursor(itr)
+
+    return True

@@ -19,10 +19,11 @@ class ReplaceMixin:
         start_itr, end_itr = self.matches[current_index]
         self.active_view.scroll_to_iter(end_itr, 0.2, False, 0, 0)
 
-        buffer.begin_user_action()
-        buffer.delete(start_itr, end_itr)
-        buffer.insert(start_itr, to_text)
-        buffer.end_user_action()
+        def replace():
+            buffer.delete(start_itr, end_itr)
+            buffer.insert(start_itr, to_text)
+
+        buffer.buffer_action_as_user(replace)
 
     def _replace_all_words(self, to_text: str, buffer: any):
         marks: list = []
@@ -32,16 +33,15 @@ class ReplaceMixin:
             end_mark   = buffer.create_mark(None, end_itr, left_gravity = False)
             marks.append((start_mark, end_mark))
 
-        buffer.begin_user_action()
+        def replace_all():
+            for start_mark, end_mark in reversed(marks):
+                start_itr = buffer.get_iter_at_mark(start_mark)
+                end_itr   = buffer.get_iter_at_mark(end_mark)
 
-        for start_mark, end_mark in reversed(marks):
-            start_itr = buffer.get_iter_at_mark(start_mark)
-            end_itr   = buffer.get_iter_at_mark(end_mark)
+                buffer.delete(start_itr, end_itr)
+                buffer.insert(start_itr, to_text)
 
-            buffer.delete(start_itr, end_itr)
-            buffer.insert(start_itr, to_text)
-
-        buffer.end_user_action()
+        buffer.buffer_action_as_user(replace_all)
 
         for start_mark, end_mark in marks:
             buffer.delete_mark(start_mark)

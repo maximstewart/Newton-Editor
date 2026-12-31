@@ -66,7 +66,10 @@ class FileChanger:
             reason = self._check(change)
             if reason: return reason
 
-        apply_edits(buffer, change.edits)
+        # Note: Not saved then, so that the file itself stays whole.
+        if not apply_edits(buffer, change.edits):
+            return "changing it in the editor failed, undo there takes it back"
+
         if is_unsaved: return ""
 
         try:

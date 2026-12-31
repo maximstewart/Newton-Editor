@@ -25,11 +25,15 @@ class TextEdits:
 
 
     def apply(self, buffer):
+        """ Raises TextEditsException if they can't be applied. """
         text   = buffer.get_text(*buffer.get_bounds(), True)
         ranges = self._to_ranges(text)
 
-        buffer.begin_user_action()
+        # Note: Errors only get logged there, and it returns None then.
+        if not buffer.buffer_action_as_user(self._replace, buffer, ranges):
+            raise TextEditsException("Editing the text failed, undo takes back what was changed")
 
+    def _replace(self, buffer, ranges: list[tuple[int, int, str]]) -> bool:
         # Note: From the bottom up so that offsets still to be used stay right.
         for start, end, new_text in reversed(ranges):
             if not start == end:
@@ -40,7 +44,7 @@ class TextEdits:
             if new_text:
                 buffer.insert(buffer.get_iter_at_offset(start), new_text, -1)
 
-        buffer.end_user_action()
+        return True
 
     def _to_ranges(self, text: str) -> list[tuple[int, int, str]]:
         lines  = self._get_lines(text)

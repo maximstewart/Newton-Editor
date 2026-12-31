@@ -5,7 +5,9 @@
 # Application imports
 from ..dto import ModeRequest
 from ..substitution import TextLines
-from ..utils.buffer_edits import apply_edits, get_text, is_editable, move_to_line
+from ..utils.buffer_edits import (
+    FAILED, apply_edits, get_text, is_editable, move_to_line
+)
 from .command_line import CommandLineException, get_target
 
 
@@ -37,7 +39,10 @@ def change_lines(request: ModeRequest, edits: list[tuple], line: int) -> bool:
         request.fail("The file is read-only")
         return False
 
-    apply_edits(buffer, edits)
+    if not apply_edits(buffer, edits):
+        request.fail(FAILED)
+        return False
+
     move_to_line(request.view, line)
 
     return True

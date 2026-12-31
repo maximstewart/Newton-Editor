@@ -93,13 +93,16 @@ class SourceBuffer(GtkSource.Buffer, InsertMarkerManagerMixin):
             self.clear_insert_marks()
             self._leader_mark = None
 
-    def buffer_action_as_user(self, method: str, *args, **kwargs):
+    def buffer_action_as_user(self, method: str | callable, *args, **kwargs):
         try:
             self.begin_user_action()
 
-            return getattr(self, method)(*args, **kwargs)
+            if isinstance(method, str):
+                return getattr(self, method)(*args, **kwargs)
+
+            return method(*args, **kwargs)
         except Exception as e:
-            logger.error(e)
+            logger.exception(e)
         finally:
             self.end_user_action()
 

@@ -29,10 +29,11 @@ def on_case_handle(menuitem, buffer, action):
     elif action == "on_title_strip":
         text = data.title().replace("-", "").replace("_", "").replace(" ", "")
 
-    buffer.begin_user_action()
-    buffer.delete(start_itr, end_itr)
-    buffer.insert(start_itr, text)
-    buffer.end_user_action()
+    def replace():
+        buffer.delete(start_itr, end_itr)
+        buffer.insert(start_itr, text)
+
+    buffer.buffer_action_as_user(replace)
 
 
 

@@ -19,10 +19,11 @@ def add_prettify_json(buffer, menu):
         data    = buffer.get_text(start_itr, end_itr, False)
         text    = json.dumps(json.loads(data), separators = (',', ':'), indent = 4)
 
-        buffer.begin_user_action()
-        buffer.delete(start_itr, end_itr)
-        buffer.insert(start_itr, text)
-        buffer.end_user_action()
+        def replace():
+            buffer.delete(start_itr, end_itr)
+            buffer.insert(start_itr, text)
+
+        buffer.buffer_action_as_user(replace)
 
     item = Gtk.MenuItem(label = "Prettify JSON")
     item.connect("activate", on_prettify_json, buffer)
