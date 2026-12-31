@@ -1,6 +1,7 @@
 # Python imports
 
 # Lib imports
+from gi.repository import Gio
 
 # Application imports
 from libs.controllers.controller_base import ControllerBase
@@ -37,10 +38,10 @@ class FilesController(ControllerBase, list):
     def filter_loaded(self, event: Code_Event_Types.FilterOutLoadedFilesEvent):
         loaded_paths = {file.fpath for file in self if not file.fpath == "buffer"}
 
-        files = [
-            uri for uri in event.uris if not any(path in uri for path in loaded_paths)
+        event.response = [
+            uri for uri in event.uris
+            if not Gio.File.new_for_uri(uri).get_path() in loaded_paths
         ]
-        event.response = files
 
     def new_file(self, event: Code_Event_Types.AddNewFileEvent):
         file           = SourceFile()
