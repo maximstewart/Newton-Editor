@@ -31,15 +31,15 @@ def execute(
     )
     emit_to("source_views", event)
 
-    event = Event_Factory.create_event(
-        "register_completer",
-        completer = source_view.get_completion()
-    )
-    self.emit_to("completion", event)
-
     scrolled_win2,    \
     source_view2      = event.response
     old_sibling_right = None
+
+    event = Event_Factory.create_event(
+        "register_completer",
+        completer = source_view2.get_completion()
+    )
+    emit_to("completion", event)
 
     if source_view1.sibling_right:
         old_sibling_right = source_view1.sibling_right

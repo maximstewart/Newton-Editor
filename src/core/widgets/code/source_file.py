@@ -19,6 +19,11 @@ from .source_buffer import SourceBuffer
 
 
 
+EMPTY_TYPE: str   = "application/x-zerosize"
+UNKNOWN_TYPE: str = "octet-stream"
+
+
+
 class SourceFile(GtkSource.File):
     def __init__(self):
         super(SourceFile, self).__init__()
@@ -146,6 +151,43 @@ class SourceFile(GtkSource.File):
 
         return gfile
 
+    def _get_type(self, gfile: Gio.File) -> str:
+        info         = gfile.query_info('standard::content-type', Gio.FileQueryInfoFlags.NONE, None)
+        content_type = info.get_content_type()
+
+        # Note: There is only the name to go by if the file is empty.
+        if content_type == EMPTY_TYPE:
+            return self._get_type_by_name(gfile)
+
+        return self._to_ftype(content_type)
+
+    def _get_type_by_name(self, gfile: Gio.File) -> str:
+        content_type, is_uncertain = Gio.content_type_guess(gfile.get_basename(), None)
+        return self._to_ftype(content_type)
+
+    def _to_ftype(self, content_type: str) -> str:
+        return Gio.content_type_get_mime_type(content_type) \
+                    .replace("application/", "") \
+                    .replace("text/", "") \
+                    .replace("x-", "")
+
+    def _update_type(self, gfile: Gio.File):
+        if not gfile: return
+
+        # Note: What gets typed can look like another type, such as 'python3' for
+        #       a Python file with a shebang. The name matters more if it has one.
+        is_known = not self.ftype == UNKNOWN_TYPE
+        if is_known and self.ftype == self._get_type_by_name(gfile): return
+
+        ftype = self._get_type(gfile)
+        if ftype == self.ftype: return
+
+        logger.debug(f"File content type changed: {self.ftype} -> {ftype}")
+        self.ftype = ftype
+
+        event = Event_Factory.create_event("file_type_changed", file = self)
+        self.emit(event)
+
     def _load_data(self, text: str, is_new: bool = True):
         undo_manager = self.buffer.get_undo_manager()
 
@@ -202,12 +244,7 @@ class SourceFile(GtkSource.File):
         # "replace"          -> replaces invalid bytes with �
         # "backslashreplace" -> uses escape sequences like \xFF
         text         = contents.decode("UTF-8", errors = "replace")
-        info         = gfile.query_info('standard::content-type', Gio.FileQueryInfoFlags.NONE, None)
-        content_type = info.get_content_type()
-        self.ftype   = Gio.content_type_get_mime_type(content_type) \
-                        .replace("application/", "") \
-                        .replace("text/", "") \
-                        .replace("x-", "")
+        self.ftype   = self._get_type(gfile)
 
         del contents
         self.set_path(gfile)
@@ -232,7 +269,10 @@ class SourceFile(GtkSource.File):
         self._load_data(text, False)
 
     def save(self):
-        self._write_file( self.get_location() )
+        gfile = self.get_location()
+
+        self._write_file(gfile)
+        self._update_type(gfile)
 
         self.is_externally_modified()
         self.buffer.set_modified(False)
@@ -249,6 +289,7 @@ class SourceFile(GtkSource.File):
 
         self._write_file(file)
         self.set_path(file)
+        self._update_type(file)
 
         return file
 

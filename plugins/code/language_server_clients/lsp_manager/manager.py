@@ -102,6 +102,8 @@ class LSPManager(ControllerBase):
             self._sync(event.file, "close")
         elif isinstance(event, Code_Event_Types.FilePathSetEvent):
             self._sync(event.file, "rename")
+        elif isinstance(event, Code_Event_Types.FileTypeChangedEvent):
+            self._reopen(event.file)
         elif isinstance(
             event,
             (
@@ -132,6 +134,13 @@ class LSPManager(ControllerBase):
         if not session or not session.is_ready(): return
 
         getattr(session.documents, action)(file)
+
+    def _reopen(self, file):
+        """ Another type can mean that another server takes care of the file. """
+        for session in self.sessions.get_all():
+            session.documents.close(file)
+
+        self._sync(file, "open")
 
     def _set_active_buffer(self, buffer):
         if buffer == self._active_buffer: return

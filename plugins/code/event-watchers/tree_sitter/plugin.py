@@ -47,6 +47,12 @@ class Plugin(PluginCode):
             self.set_ast(file)
         elif isinstance(event, Code_Event_Types.TextChangedEvent):
             self.set_ast(event.file)
+        elif isinstance(event, Code_Event_Types.FileTypeChangedEvent):
+            # Note: The parser and what it made are for the old type.
+            for name in ["tree_sitter", "ast"]:
+                if hasattr(event.file, name): delattr(event.file, name)
+
+            self.set_ast(event.file)
 
 #            root = tree.root_node
 #            print("Root type:", root.type)

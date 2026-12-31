@@ -36,6 +36,7 @@ from .focused_view_event import FocusedViewEvent
 from .set_active_file_event import SetActiveFileEvent
 
 from .file_path_set_event import FilePathSetEvent
+from .file_type_changed_event import FileTypeChangedEvent
 from .added_new_file_event import AddedNewFileEvent
 from .loaded_new_file_event import LoadedNewFileEvent
 from .popped_file_event import PoppedFileEvent

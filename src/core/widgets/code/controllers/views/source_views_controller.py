@@ -47,7 +47,10 @@ class SourceViewsController(ControllerBase, list):
             event.response = self.signal_mapper.active_view
         elif isinstance(event, Code_Event_Types.GetSourceViewsEvent):
             event.response = self
-        elif isinstance(event, Code_Event_Types.TextChangedEvent):
+        elif isinstance(
+            event,
+            (Code_Event_Types.TextChangedEvent, Code_Event_Types.FileTypeChangedEvent)
+        ):
             self.signal_mapper.active_view.command.exec("update_info_bar")
         elif isinstance(event, Code_Event_Types.SetActiveFileEvent):
             self.signal_mapper.set_buffer_to_active_view(event.buffer)
