@@ -24,6 +24,8 @@ class Console(Gtk.ScrolledWindow):
     def __init__(self):
         super(Console, self).__init__()
 
+        self._on_ended: callable = None
+
         self._setup_styling()
         self._setup_signals()
         self._subscribe_to_events()
@@ -51,17 +53,25 @@ class Console(Gtk.ScrolledWindow):
 
         self.add(self.terminal)
 
+        self._setup_widget_signals()
+
+    def _setup_widget_signals(self):
+        self.terminal.connect("child-exited", self._on_child_exited)
+
     def clear(self):
         self.terminal.reset(True, True)
 
     def write(self, text: str):
         self.terminal.feed( text.replace("\r\n", "\n").replace("\n", "\r\n").encode() )
 
-    def run(self, command: dict, on_started: callable):
+    def run(self, command: dict, on_started: callable, on_ended: callable = None):
         """
             The command has 'args', and maybe 'cwd' and 'env'. 'on_started' gets
-            the process id, and an error or an empty text.
+            the process id, and an error or an empty text. 'on_ended' gets the
+            exit code.
         """
+        self._on_ended = on_ended
+
         environment = { **os.environ, "TERM": "xterm-256color" }
         for name, value in (command.get("env") or {}).items():
             # Note: The protocol has it that those without a value are to be unset.
@@ -79,6 +89,13 @@ class Console(Gtk.ScrolledWindow):
             GLib.SpawnFlags.SEARCH_PATH,
             None, None, -1, None, on_spawned, None
         )
+
+    def _on_child_exited(self, terminal, status: int):
+        if not self._on_ended: return
+
+        on_ended       = self._on_ended
+        self._on_ended = None
+        on_ended( os.waitstatus_to_exitcode(status) )
 
     def focus(self):
         self.terminal.grab_focus()

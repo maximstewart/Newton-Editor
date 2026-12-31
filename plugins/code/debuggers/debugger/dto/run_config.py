@@ -15,3 +15,5 @@ class RunConfig:
     arguments: list[str]        = field( default_factory = list )
     folder: str                 = ""
     environment: dict[str, str] = field( default_factory = dict )
+    # Note: Runs before the program, if there is one.
+    build: str                  = ""

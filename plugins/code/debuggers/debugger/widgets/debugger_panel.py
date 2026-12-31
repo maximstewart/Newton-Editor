@@ -9,7 +9,9 @@ from gi.repository import GLib
 from gi.repository import Gtk
 
 # Application imports
+from .breakpoints_tab import BreakpointsTab
 from .console import Console
+from .evaluate_bar import EvaluateBar
 from .frames_list import FramesList
 from .toolbar import Toolbar
 from .variables_tree import VariablesTree
@@ -24,8 +26,9 @@ FRAMES_SHARE: float = 0.33
 
 class DebuggerPanel(Gtk.Box):
     """
-        Debugger tab: The call stack, and the variables of the picked call.
-        Console tab:  The program's terminal.
+        Debugger tab:    The call stack, and the variables of the picked call.
+        Console tab:     The program's terminal.
+        Breakpoints tab: All of them, and which exceptions to stop at.
 
         Escape closes, unless the console has the focus.
     """
@@ -56,27 +59,32 @@ class DebuggerPanel(Gtk.Box):
         ...
 
     def _load_widgets(self):
-        self.toolbar        = Toolbar()
-        self.stack          = Gtk.Stack()
-        switcher            = Gtk.StackSwitcher()
+        self.toolbar         = Toolbar()
+        self.stack           = Gtk.Stack()
+        switcher             = Gtk.StackSwitcher()
 
-        self.paned          = Gtk.Paned()
-        self.frames_list    = FramesList()
-        self.variables_tree = VariablesTree()
-        self.console        = Console()
+        self.paned           = Gtk.Paned()
+        variables_box        = Gtk.Box(orientation = Gtk.Orientation.VERTICAL)
+        self.frames_list     = FramesList()
+        self.variables_tree  = VariablesTree()
+        self.evaluate_bar    = EvaluateBar()
+        self.console         = Console()
+        self.breakpoints_tab = BreakpointsTab()
 
+        variables_box.add(self.variables_tree)
+        variables_box.add(self.evaluate_bar)
         self.paned.pack1(self.frames_list, True, False)
-        self.paned.pack2(self.variables_tree, True, False)
+        self.paned.pack2(variables_box, True, False)
 
         self.stack.add_titled(self.paned, "debugger", "Debugger")
         self.stack.add_titled(self.console, "console", "Console")
+        self.stack.add_titled(self.breakpoints_tab, "breakpoints", "Breakpoints")
         # Note: Set as it would otherwise expand since the lists do.
         self.stack.set_vexpand(False)
         self.stack.set_size_request(-1, PANEL_HEIGHT)
         switcher.set_stack(self.stack)
 
-        self.toolbar.pack_start(switcher, False, False, 0)
-        self.toolbar.reorder_child(switcher, 0)
+        self.toolbar.add_switcher(switcher)
 
         self.add(self.toolbar)
         self.add(self.stack)
@@ -117,6 +125,10 @@ class DebuggerPanel(Gtk.Box):
     def _focus_tab(self):
         if self.stack.get_visible_child() is self.console:
             self.console.focus()
+            return
+
+        if self.stack.get_visible_child() is self.breakpoints_tab:
+            self.breakpoints_tab.tree_view.grab_focus()
             return
 
         self.frames_list.tree_view.grab_focus()

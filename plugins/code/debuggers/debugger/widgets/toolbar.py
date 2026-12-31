@@ -13,12 +13,17 @@ from ..dto import SessionState
 
 
 class Toolbar(Gtk.Box):
-    """ Controls the program, and tells how it's doing. """
+    """
+        Top row:    Tabs of the panel, and how the program is doing.
+        Bottom row: What to start, and the controls of the program.
+    """
 
     def __init__(self):
         super(Toolbar, self).__init__()
 
         self._on_action: callable = None
+        self._on_select: callable = None
+        self._is_updating: bool   = False
 
         self._setup_styling()
         self._setup_signals()
@@ -27,7 +32,7 @@ class Toolbar(Gtk.Box):
 
 
     def _setup_styling(self):
-        self.set_orientation(Gtk.Orientation.HORIZONTAL)
+        self.set_orientation(Gtk.Orientation.VERTICAL)
 
     def _setup_signals(self):
         ...
@@ -36,6 +41,11 @@ class Toolbar(Gtk.Box):
         ...
 
     def _load_widgets(self):
+        self.status_row     = Gtk.Box()
+        controls_row        = Gtk.Box()
+
+        self.configurations = Gtk.ComboBoxText()
+        self.edit_bttn      = Gtk.Button(label = "Edit")
         self.start_bttn     = Gtk.Button(label = "Start")
         self.pause_bttn     = Gtk.Button(label = "Pause")
         self.stop_bttn      = Gtk.Button(label = "Stop")
@@ -45,16 +55,23 @@ class Toolbar(Gtk.Box):
         self.status_lbl     = Gtk.Label()
         self.hide_bttn      = Gtk.Button(label = "X")
 
-        for bttn, tooltip in {
+        for widget, tooltip in {
+            self.configurations: "What to start",
+            self.edit_bttn:      "Edit the project's configurations",
             self.pause_bttn:     "Stop where the program is right now",
             self.stop_bttn:      "End the program",
             self.step_over_bttn: "Run this line",
             self.step_into_bttn: "Go into what this line calls",
             self.step_out_bttn:  "Run until this function is done"
         }.items():
-            bttn.set_tooltip_text(tooltip)
+            widget.set_tooltip_text(tooltip)
+
+        for renderer in self.configurations.get_cells():
+            renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
+            renderer.set_property("width-chars", 16)
 
         for bttns in [
+            [self.configurations, self.edit_bttn],
             [self.start_bttn, self.pause_bttn, self.stop_bttn],
             [self.step_over_bttn, self.step_into_bttn, self.step_out_bttn]
         ]:
@@ -62,19 +79,24 @@ class Toolbar(Gtk.Box):
             box.get_style_context().add_class("linked")
             for bttn in bttns: box.add(bttn)
 
-            self.pack_start(box, False, False, 3)
+            controls_row.pack_start(box, False, False, 3)
 
         self.status_lbl.set_xalign(0.0)
         self.status_lbl.set_ellipsize(Pango.EllipsizeMode.END)
 
-        self.pack_start(self.status_lbl, True, True, 5)
-        self.pack_start(self.hide_bttn, False, False, 0)
+        self.status_row.pack_start(self.status_lbl, True, True, 5)
+        self.status_row.pack_start(self.hide_bttn, False, False, 0)
+
+        self.add(self.status_row)
+        self.add(controls_row)
 
         self._setup_widget_signals()
+        self.show_configurations([], -1)
         self.show_state(SessionState.ENDED, "")
 
     def _setup_widget_signals(self):
         for bttn, action in {
+            self.edit_bttn:      "edit",
             self.start_bttn:     "start",
             self.pause_bttn:     "pause",
             self.stop_bttn:      "stop",
@@ -84,20 +106,42 @@ class Toolbar(Gtk.Box):
             self.hide_bttn:      "hide"
         }.items():
             bttn.connect("clicked", self._on_clicked, action)
+        self.configurations.connect("changed", self._on_configuration_changed)
 
     def _on_clicked(self, widget, action: str):
         self._on_action(action)
 
-    def set_callback(self, on_action: callable):
-        """ Gets the name of what the user wants. """
+    def _on_configuration_changed(self, widget):
+        if not self._is_updating: self._on_select( widget.get_active() - 1 )
+
+    def set_callbacks(self, on_action: callable, on_select: callable):
+        """
+            'on_action' gets the name of what the user wants. 'on_select' gets the
+            index of the configuration, which is -1 for the current file.
+        """
         self._on_action = on_action
+        self._on_select = on_select
+
+    def add_switcher(self, switcher: Gtk.StackSwitcher):
+        self.status_row.pack_start(switcher, False, False, 0)
+        self.status_row.reorder_child(switcher, 0)
+
+    def show_configurations(self, names: list[str], index: int):
+        self._is_updating = True
+
+        self.configurations.remove_all()
+        for name in ["Current file", *names]:
+            self.configurations.append_text(name)
+
+        self.configurations.set_active(index + 1)
+        self._is_updating = False
 
     def show_state(self, state: SessionState, message: str):
         is_stopped = state == SessionState.STOPPED
 
         self.start_bttn.set_label("Resume" if is_stopped else "Start")
         self.start_bttn.set_tooltip_text(
-            "Run until the next breakpoint" if is_stopped else "Debug the current file"
+            "Run until the next breakpoint" if is_stopped else "Debug what's picked on the left"
         )
         self.start_bttn.set_sensitive( state in [SessionState.STOPPED, SessionState.ENDED] )
         self.pause_bttn.set_sensitive(state == SessionState.RUNNING)

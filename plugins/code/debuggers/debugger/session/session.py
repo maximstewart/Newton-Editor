@@ -9,7 +9,10 @@ from gi.repository import GLib
 
 # Application imports
 from ..client import DAPClient
-from ..dto import Adapter, Breakpoint, Frame, RunConfig, SessionCallbacks, SessionState, Variable
+from ..dto import Adapter, Breakpoint, Frame, RunConfig, SessionCallbacks, SessionState
+from .breakpoint_sync import BreakpointSync
+from .lookup import Lookup
+from .stop_guard import StopGuard
 
 
 
@@ -44,25 +47,26 @@ class Session:
         self._client: DAPClient           = DAPClient()
         self._callbacks: SessionCallbacks = None
         self._capabilities: dict          = {}
-        self._breakpoints: dict           = {}
-        self._is_configured: bool         = False
+        self._guard: StopGuard            = StopGuard()
         self._is_stopping: bool           = False
         self._exit_code: int              = None
         self._process_id: int             = None
         self._terminal_id: int            = None
         self._stop_timeout_id: int        = None
-        # Note: Answers that are about an earlier stop are of no use.
-        self._stop_count: int             = 0
+
+        self.breakpoints: BreakpointSync  = BreakpointSync(self._client, self._capabilities)
+        self.lookup: Lookup               = Lookup(self._client, self._guard, self._capabilities)
 
         self._client.set_callbacks(self._on_event, self._on_request, self._on_lost)
 
 
     def set_callbacks(self, callbacks: SessionCallbacks):
         self._callbacks = callbacks
+        self.breakpoints.set_callback(callbacks.on_breakpoints)
 
-    def start(self, breakpoints: dict[str, list[Breakpoint]]):
-        """ Breakpoints are by the path of their file. """
-        self._breakpoints = breakpoints
+    def start(self, breakpoints: dict[str, list[Breakpoint]], exceptions: dict[str, bool]):
+        """ By the path of their file, and by the id of their kind. """
+        self.breakpoints.load(breakpoints, exceptions)
         self._set_state(SessionState.STARTING, "Starting...")
 
         server = self.adapter.handler.get_server(self.config)
@@ -112,6 +116,12 @@ class Session:
     def step_out(self):
         self._run("stepOut")
 
+    def run_to(self, path: str, line: int):
+        if not self.is_stopped(): return
+
+        self.breakpoints.set_target(path, line)
+        self.resume()
+
     def pause(self):
         if not self.state == SessionState.RUNNING: return
 
@@ -148,70 +158,15 @@ class Session:
         self.thread_id = thread_id
         self._request_frames()
 
-    def set_breakpoints(self, path: str, breakpoints: list[Breakpoint]):
-        self._breakpoints[path] = breakpoints
-        # Note: All of them get sent once the server is ready for them.
-        if self._is_configured: self._send_breakpoints(path)
-
-    def get_scopes(self, frame: Frame, on_variables: callable):
-        """ 'on_variables' gets the groups of variables that the frame has. """
-        def on_body(body: dict):
-            on_variables([
-                Variable(
-                    name         = scope["name"],
-                    reference    = scope["variablesReference"],
-                    is_expensive = scope.get("expensive", False)
-                )
-                for scope in body.get("scopes") or []
-            ])
-
-        self._client.request(
-            "scopes", { "frameId": frame.id }, self._while_stopped(on_body)
-        )
-
-    def get_variables(self, reference: int, on_variables: callable):
-        def on_body(body: dict):
-            if body.get("error"):
-                # Note: Such as for a thread that's busy outside of the language.
-                on_variables([ Variable(name = "Not available", value = body["error"]) ])
-                return
-
-            on_variables([
-                Variable(
-                    name      = variable["name"],
-                    value     = variable.get("value") or "",
-                    type      = variable.get("type") or "",
-                    reference = variable.get("variablesReference", 0)
-                )
-                for variable in body.get("variables") or []
-            ])
-
-        self._client.request(
-            "variables",
-            { "variablesReference": reference },
-            self._while_stopped(on_body)
-        )
-
-    def _while_stopped(self, on_body: callable) -> callable:
-        """
-            Drops the answer if the program has gone on by then. The body only
-            has an 'error' if it failed.
-        """
-        stop_count = self._stop_count
-
-        def on_response(body: dict, error: str):
-            if not stop_count == self._stop_count: return
-            on_body({ "error": error } if error else body)
-
-        return on_response
-
     def _run(self, command: str):
         if not self.is_stopped(): return
 
-        stop_count = self._stop_count + 1
+        stop_count = self._guard.count + 1
 
         def on_response(body: dict, error: str):
-            if not error or not stop_count == self._stop_count: return
+            if not error or not stop_count == self._guard.count: return
+
+            self.breakpoints.clear_target()
             self._set_state(SessionState.STOPPED, f"Couldn't go on: {error}")
             self._request_frames()
 
@@ -220,8 +175,8 @@ class Session:
         self._client.request(command, { "threadId": self.thread_id }, on_response)
 
     def _set_running(self):
-        self._stop_count += 1
-        self.frames       = []
+        self._guard.advance()
+        self.frames = []
         self._set_state(SessionState.RUNNING, "Running...")
 
     def _set_state(self, state: SessionState, message: str):
@@ -240,6 +195,7 @@ class Session:
             return
 
         self._capabilities.update(body)
+        self._callbacks.on_exceptions( self.breakpoints.get_filters() )
 
         # Note: It's answered once the breakpoints are in, or the program would
         #       be past them.
@@ -264,7 +220,7 @@ class Session:
             case "capabilities":
                 self._capabilities.update( body.get("capabilities") or {} )
             case "breakpoint":
-                self._on_breakpoint(body)
+                self.breakpoints.handle_event(body)
             case "exited":
                 self._exit_code = body.get("exitCode")
             case "terminated":
@@ -294,8 +250,9 @@ class Session:
         # Note: Such as the exception's type and message.
         detail = ": ".join( dict.fromkeys( filter(None, [body.get("text"), body.get("description")]) ) )
 
-        self._stop_count += 1
-        self.thread_id    = body.get("threadId", self.thread_id)
+        self._guard.advance()
+        self.breakpoints.clear_target()
+        self.thread_id = body.get("threadId", self.thread_id)
 
         if reason == "exception":
             text = f"Stopped by an exception: {detail}" if detail else "Stopped by an exception"
@@ -305,19 +262,6 @@ class Session:
         self._set_state(SessionState.STOPPED, text)
         self._request_threads()
 
-    def _on_breakpoint(self, body: dict):
-        """ The server changed its mind, as it does once a file gets loaded. """
-        result = body.get("breakpoint") or {}
-
-        for breakpoints in self._breakpoints.values():
-            for breakpoint in breakpoints:
-                if breakpoint.server_id is None:                  continue
-                if not breakpoint.server_id == result.get("id"): continue
-
-                self._update_breakpoint(breakpoint, result)
-                self._callbacks.on_breakpoints()
-                return
-
     def _on_stop_timeout(self) -> bool:
         self._stop_timeout_id = None
         self._finish()
@@ -325,52 +269,12 @@ class Session:
         return False
 
     def _configure(self):
-        for path in self._breakpoints:
-            self._send_breakpoints(path)
-
-        self._client.request(
-            "setExceptionBreakpoints",
-            {
-                "filters": [
-                    item["filter"]
-                    for item in self._capabilities.get("exceptionBreakpointFilters") or []
-                    if item.get("default")
-                ]
-            }
-        )
-
-        self._is_configured = True
+        self.breakpoints.configure()
         if self.supports("supportsConfigurationDoneRequest"):
             self._client.request("configurationDone")
 
         # Note: It may have stopped already, if the server is that fast.
         if self.state == SessionState.STARTING: self._set_running()
-
-    def _send_breakpoints(self, path: str):
-        breakpoints = list( self._breakpoints[path] )
-
-        def on_response(body: dict, error: str):
-            results = body.get("breakpoints") or []
-            if error: results = [ { "message": error } ] * len(breakpoints)
-
-            for breakpoint, result in zip(breakpoints, results):
-                self._update_breakpoint(breakpoint, result)
-
-            self._callbacks.on_breakpoints()
-
-        self._client.request(
-            "setBreakpoints",
-            {
-                "source":      { "name": os.path.basename(path), "path": path },
-                "breakpoints": [ { "line": item.line + 1 } for item in breakpoints ]
-            },
-            on_response
-        )
-
-    def _update_breakpoint(self, breakpoint: Breakpoint, result: dict):
-        breakpoint.server_id   = result.get("id")
-        breakpoint.is_verified = result.get("verified", False)
-        breakpoint.message     = result.get("message") or ""
 
     def _request_threads(self):
         def on_body(body: dict):
@@ -379,7 +283,7 @@ class Session:
 
             self._request_frames()
 
-        self._client.request("threads", {}, self._while_stopped(on_body))
+        self._client.request("threads", {}, self._guard.wrap(on_body))
 
     def _request_frames(self):
         thread_id = self.thread_id
@@ -393,7 +297,7 @@ class Session:
         self._client.request(
             "stackTrace",
             { "threadId": thread_id, "startFrame": 0, "levels": MAX_FRAMES },
-            self._while_stopped(on_body)
+            self._guard.wrap(on_body)
         )
 
     def _to_frame(self, frame: dict) -> Frame:
@@ -432,9 +336,9 @@ class Session:
 
         if not self.is_active(): return
 
-        self._stop_count += 1
-        self.frames       = []
-        self.threads      = {}
+        self._guard.advance()
+        self.frames  = []
+        self.threads = {}
         self._set_state(SessionState.ENDED, message)
 
     def _kill_program(self):

@@ -48,12 +48,18 @@ class Plugin(PluginCode):
         elif isinstance(event, Code_Event_Types.TextChangedEvent):
             self.debugger.note_edit(event.file)
         elif isinstance(event, Code_Event_Types.CreatedSourceViewEvent):
-            self.debugger.add_view(event.view)
+            self.debugger.editor.add_view(event.view)
         elif isinstance(event, Code_Event_Types.FocusedViewEvent):
             # Note: On startup, views are made before we get loaded.
             self.debugger.setup_views()
+            self.debugger.update_project()
+        elif isinstance(event, Code_Event_Types.SetActiveFileEvent):
+            # Note: Queued as the view doesn't show it yet.
+            GLib.idle_add(self.debugger.update_project)
+        elif isinstance(event, Code_Event_Types.PopulateSourceViewPopupEvent):
+            self.debugger.add_menu_items(event.buffer, event.menu)
         elif isinstance(event, Code_Event_Types.RemovedSourceViewEvent):
-            self.debugger.remove_view(event.view)
+            self.debugger.editor.remove_view(event.view)
         elif isinstance(event, Code_Event_Types.ShuttingDownEvent):
             self.debugger.shut_down()
 

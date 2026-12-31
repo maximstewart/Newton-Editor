@@ -1,4 +1,5 @@
 # Python imports
+from dataclasses import asdict
 from pathlib import Path
 
 # Lib imports
@@ -6,6 +7,11 @@ from pathlib import Path
 # Application imports
 from ..dto import Breakpoint
 from .buffer_marks import BufferMarks
+
+
+
+# Note: The rest only counts for a session.
+SAVED: list[str] = ["line", "is_enabled", "condition", "hit_condition", "log_message"]
 
 
 
@@ -28,13 +34,13 @@ class Breakpoints:
     def load(self, data: dict):
         for path, entry in data.items():
             self._types[path] = entry.get("type", "")
-            self._files[path] = [ Breakpoint(line = item["line"]) for item in entry["breakpoints"] ]
+            self._files[path] = [ self._from_dict(item) for item in entry["breakpoints"] ]
 
     def to_dict(self) -> dict:
         return {
             path: {
                 "type":        self._types[path],
-                "breakpoints": [ { "line": item.line } for item in breakpoints ]
+                "breakpoints": [ self._to_dict(item) for item in breakpoints ]
             }
             for path, breakpoints in self._files.items() if breakpoints
         }
@@ -58,7 +64,7 @@ class Breakpoints:
         if not old or old == path or self._files.get(path): return
 
         self._types[path] = file.ftype
-        self._files[path] = [ Breakpoint(line = item.line) for item in self._files[old] ]
+        self._files[path] = [ self._from_dict( self._to_dict(item) ) for item in self._files[old] ]
 
     def detach(self, file):
         for path, marks in list( self._marks.items() ):
@@ -85,6 +91,33 @@ class Breakpoints:
         self._on_changed(path)
 
         return True
+
+    def remove(self, path: str, breakpoint: Breakpoint):
+        if not breakpoint in self._files.get(path, []): return
+
+        # Note: There are no marks if the file isn't loaded.
+        marks = self._marks.get(path)
+        marks.remove(breakpoint) if marks else self._files[path].remove(breakpoint)
+        self._on_changed(path)
+
+    def note_change(self, breakpoint: Breakpoint):
+        """ To be called after changing anything but its line. """
+        path = self.get_path_of(breakpoint)
+        if path: self._on_changed(path)
+
+    def get_path_of(self, breakpoint: Breakpoint) -> str:
+        return next(
+            (path for path, breakpoints in self._files.items() if breakpoint in breakpoints), ""
+        )
+
+    def get_all(self) -> list[tuple[str, Breakpoint]]:
+        """ Those in files that still exist, with the path of their file. """
+        return [
+            (path, breakpoint)
+            for path, breakpoints in sorted( self._files.items() )
+            if breakpoints and Path(path).is_file()
+            for breakpoint in sorted(breakpoints, key = lambda item: item.line)
+        ]
 
     def get_at(self, buffer, line: int) -> Breakpoint:
         path = self.get_path(buffer)
@@ -123,6 +156,19 @@ class Breakpoints:
 
     def _on_marks_changed(self, marks: BufferMarks):
         self._on_changed( self.get_path(marks.buffer) )
+
+    def _to_dict(self, breakpoint: Breakpoint) -> dict:
+        defaults = asdict( Breakpoint() )
+
+        return {
+            name: value for name, value in asdict(breakpoint).items()
+            if name == "line" or name in SAVED and not value == defaults[name]
+        }
+
+    def _from_dict(self, data: dict) -> Breakpoint:
+        return Breakpoint(
+            line = data["line"], **{ name: data[name] for name in SAVED[1:] if name in data }
+        )
 
     def _to_path(self, file) -> str:
         if file.fpath == "buffer": return ""

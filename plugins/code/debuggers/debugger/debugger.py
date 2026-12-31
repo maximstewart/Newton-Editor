@@ -1,5 +1,4 @@
 # Python imports
-import os
 
 # Lib imports
 import gi
@@ -9,16 +8,18 @@ from gi.repository import GLib
 from gi.repository import Gtk
 
 # Application imports
-from libs.dto.states import SourceViewStates
-
-from .breakpoints import Breakpoints
-from .dto import Adapter, Frame, RunConfig, SessionCallbacks, SessionState
+from .breakpoints import Breakpoints, ExceptionFilters
+from .dto import (
+    Adapter, Breakpoint, ExceptionFilter, Frame, RunConfig, SessionCallbacks, SessionState
+)
+from .editor import Editor
+from .inspector import Inspector
+from .launch import Launcher
+from .projects import Projects
 from .session import Session
 from .store import Store
-from .utils.execution_line import ExecutionLine
 from .utils.file_opener import FileOpener
-from .utils.project_root import ProjectRoot
-from .widgets.breakpoint_column import BreakpointColumn
+from .widgets.breakpoint_popover import BreakpointPopover
 from .widgets.debugger_panel import DebuggerPanel
 
 
@@ -33,54 +34,70 @@ class Debugger:
     def __init__(self):
         super(Debugger, self).__init__()
 
-        self.panel: DebuggerPanel           = DebuggerPanel()
-        self.breakpoints: Breakpoints       = Breakpoints()
-        self.file_opener: FileOpener        = FileOpener()
-        self.session: Session               = None
+        self.panel: DebuggerPanel          = DebuggerPanel()
+        self.breakpoints: Breakpoints      = Breakpoints()
+        self.exceptions: ExceptionFilters  = ExceptionFilters()
+        self.file_opener: FileOpener       = FileOpener()
+        self.editor: Editor                = Editor()
+        self.session: Session              = None
 
-        self._store: Store                  = Store()
-        self._project_root: ProjectRoot     = ProjectRoot()
-        self._execution_line: ExecutionLine = ExecutionLine()
-        self._adapters: dict[str, Adapter]  = {}
-        self._columns: dict                 = {}
-        self._is_outdated: bool             = False
-        self._clear_id: int                 = None
+        self._store: Store                 = Store()
+        self.projects: Projects            = Projects(self._store)
+        self.inspector: Inspector          = Inspector(self.panel, self.editor, self.file_opener)
+
+        self.launcher: Launcher            = Launcher(self.panel, self.projects, self.file_opener)
+
+        self._adapters: dict[str, Adapter] = {}
+        self._is_outdated: bool            = False
+        self._clear_id: int                = None
 
         self._setup_signals()
 
 
     def _setup_signals(self):
         self.breakpoints.set_callback(self._on_breakpoints_changed)
+        self.inspector.set_projects(self.projects)
+        self.editor.set_callbacks(
+            self.breakpoints.get_at, self._on_column_clicked, self._edit_breakpoint
+        )
 
+        self.launcher.set_callback(self._run)
         self.panel.set_callback(self._on_panel_closed)
-        self.panel.toolbar.set_callback(self._on_action)
-        self.panel.frames_list.set_callbacks(self._show_frame, self._on_select_thread)
-        self.panel.variables_tree.set_callback(self._on_get_variables)
+        self.panel.toolbar.set_callbacks(self._on_action, self.launcher.select)
+        self.panel.breakpoints_tab.set_callbacks(
+            self.breakpoints.note_change, self._remove_breakpoint, self._on_exception_toggled
+        )
+        self.panel.breakpoints_tab.set_place_callbacks(self._go_to, self._edit_breakpoint)
 
     def load(self):
         self._store.load()
 
-        try:
-            self.breakpoints.load( self._store.data.get("breakpoints", {}) )
-        except (AttributeError, KeyError, TypeError) as e:
-            logger.warning(f"Debugger: Couldn't read the saved breakpoints: {repr(e)}")
+        for name, loads in {
+            "breakpoints": self.breakpoints.load,
+            "exceptions":  self.exceptions.load
+        }.items():
+            self._load_saved(name, lambda: loads( self._store.data.get(name, {}) ))
+
+        self._load_saved("projects", self.projects.load)
 
         for file in self.file_opener.get_files():
             self.breakpoints.attach(file)
 
         self.setup_views()
+        self.update_project()
+        self._show_breakpoints()
 
     def tear_down(self):
         self.shut_down()
 
-        for view in list(self._columns):
-            self.remove_view(view)
-
+        self.editor.tear_down()
         self.breakpoints.tear_down()
+        self.launcher.tear_down()
         self.panel.destroy()
 
     def shut_down(self):
         """ Newton may quit right after, so nothing may be left for later. """
+        self.launcher.shut_down()
         if self.session: self.session.kill()
 
         self._cancel_clear()
@@ -88,35 +105,25 @@ class Debugger:
 
     def add_adapter(self, adapter: Adapter):
         self._adapters[adapter.name] = adapter
+        self._update_adapters()
 
     def remove_adapter(self, name: str):
         if self._is_active() and self.session.adapter.name == name: self.session.kill()
+
         self._adapters.pop(name, None)
+        self._update_adapters()
 
     def setup_views(self):
         for view in self.file_opener.get_views():
-            self.add_view(view)
-
-    def add_view(self, view):
-        # Note: Such as the one of a dialog, which doesn't show files.
-        if view.state in [SourceViewStates.INDEPENDENT, SourceViewStates.READONLY]: return
-        if view in self._columns: return
-
-        column = BreakpointColumn()
-        column.set_callbacks(
-            self.breakpoints.get_at, self._execution_line.is_at, self._on_column_clicked
-        )
-
-        view.get_gutter(Gtk.TextWindowType.LEFT).insert(column, -40)
-        self._execution_line.setup_view(view)
-        self._columns[view] = column
-
-    def remove_view(self, view):
-        column = self._columns.pop(view, None)
-        if column: view.get_gutter(Gtk.TextWindowType.LEFT).remove(column)
+            self.editor.add_view(view)
 
     def save_breakpoints(self):
         self._store.save( "breakpoints", self.breakpoints.to_dict() )
+
+    def update_project(self) -> bool:
+        # Note: What's running stays shown, even if it opens files of others.
+        if not self._is_active(): self.launcher.update_project()
+        return False
 
     def note_edit(self, file):
         """ The program still runs what was there when it started. """
@@ -126,6 +133,27 @@ class Debugger:
         self._is_outdated = True
         self._update_toolbar()
 
+    def add_menu_items(self, buffer, menu: Gtk.Menu):
+        view = self.file_opener.get_active_view()
+        if not self._is_active() or not self.session.is_stopped(): return
+        if not view or not view.get_buffer() is buffer:            return
+
+        path = self.breakpoints.get_path(buffer)
+        if not path: return
+
+        line = self.editor.get_clicked_line(view)
+        item = Gtk.MenuItem(label = "Run to Here")
+
+        item.connect( "activate", lambda widget: self.session.run_to(path, line) )
+        menu.prepend( Gtk.SeparatorMenuItem() )
+        menu.prepend(item)
+
+    def _load_saved(self, name: str, load: callable):
+        try:
+            load()
+        except (AttributeError, KeyError, TypeError) as e:
+            logger.warning(f"Debugger: Couldn't read the saved {name}: {repr(e)}")
+
     def _is_active(self) -> bool:
         return bool(self.session) and self.session.is_active()
 
@@ -134,67 +162,37 @@ class Debugger:
             self.panel.close()
             return
 
-        if action == "start":
-            self.session.resume() if self._is_active() else self._start()
+        if action == "edit":
+            self.launcher.open_dialog()
             return
 
-        if self._is_active(): getattr(self.session, action)()
-
-    def _start(self):
-        view   = self.file_opener.get_active_view()
-        file   = view.command.get_file(view) if view else None
-        reason = self._get_obstacle(file)
-        if reason:
-            self.panel.toolbar.show_message(reason)
+        if self._is_active():
+            self.session.resume() if action == "start" else getattr(self.session, action)()
             return
 
-        root    = self._project_root.get(file)
-        adapter = self._get_adapter(file)
-        self._save_files(root)
-
-        options = adapter.handler.get_default_config(file, root)
-        if options.get("error"):
-            self.panel.toolbar.show_message( options["error"] )
-            return
-
-        self._run( adapter, RunConfig(name = file.fname, **options) )
-
-    def _get_obstacle(self, file) -> str:
-        """ Returns an empty text if the file can be debugged. """
-        if not file:                    return "No file is open"
-        if file.fpath == "buffer":      return "Save the file first"
-        if not self._get_adapter(file): return f"No debugger is loaded for '{file.ftype}'"
-
-        return ""
-
-    def _get_adapter(self, file) -> Adapter:
-        return next(
-            ( adapter for adapter in self._adapters.values() if file.ftype in adapter.file_types ),
-            None
-        )
-
-    def _save_files(self, root: str):
-        for file in self.file_opener.get_files():
-            is_inside = os.path.realpath(file.fpath).startswith(f"{os.path.realpath(root)}{os.sep}")
-            if is_inside and file.buffer.get_modified(): file.save()
+        if action == "start": self.launcher.start()
+        if action == "stop":  self.launcher.stop()
 
     def _run(self, adapter: Adapter, config: RunConfig):
         self._is_outdated = False
         self.session      = Session(adapter, config)
 
+        self.inspector.set_session(self.session)
         self.session.set_callbacks(
             SessionCallbacks(
                 on_state       = self._on_state,
-                on_frames      = self._on_frames,
+                on_frames      = self.inspector.show,
                 on_output      = self.panel.console.write,
                 on_terminal    = self.panel.console.run,
-                on_breakpoints = self._redraw_columns
+                on_breakpoints = self._show_breakpoints,
+                on_exceptions  = self._on_exceptions
             )
         )
 
-        self.panel.console.clear()
-        self.panel.show_console()
-        self.session.start( self.breakpoints.get_for(adapter.file_types) )
+        self.session.start(
+            self.breakpoints.get_for(adapter.file_types),
+            self.exceptions.get_enabled(adapter.name)
+        )
 
     def _on_state(self):
         if self.session.state == SessionState.RUNNING:
@@ -208,9 +206,10 @@ class Debugger:
         if self.session.is_stopped():
             self.panel.show_debugger()
         elif not self._is_active():
-            self._clear()
+            self.inspector.clear()
             self.breakpoints.reset()
-            self._redraw_columns()
+            self._show_breakpoints()
+            self.update_project()
 
     def _update_toolbar(self):
         message = self.session.message
@@ -219,34 +218,9 @@ class Debugger:
 
         self.panel.toolbar.show_state(self.session.state, message)
 
-    def _on_frames(self):
-        frames   = self.session.frames
-        selected = next( (frame for frame in frames if os.path.isfile(frame.path)), None )
-        selected = selected or next( iter(frames), None )
-
-        self.panel.frames_list.show_threads(self.session.threads, self.session.thread_id)
-        self.panel.frames_list.show_frames(frames, selected)
-
-        if not selected:
-            self._clear()
-            return
-
-        self._show_frame(selected)
-
-    def _show_frame(self, frame: Frame):
-        self._execution_line.clear()
-
-        if frame.path and self.file_opener.open(frame):
-            self._execution_line.show( self.file_opener.get_file(frame.path).buffer, frame.line )
-
-        self._redraw_columns()
-        self.session.get_scopes(frame, self.panel.variables_tree.show_scopes)
-
-    def _on_select_thread(self, thread_id: int):
-        self.session.select_thread(thread_id)
-
-    def _on_get_variables(self, reference: int, on_variables: callable):
-        self.session.get_variables(reference, on_variables)
+    def _update_adapters(self):
+        self.launcher.set_adapters(self._adapters)
+        self._show_exceptions()
 
     def _on_panel_closed(self):
         view = self.file_opener.get_active_view()
@@ -258,8 +232,23 @@ class Debugger:
         self.panel.toolbar.show_message("Save the file to set breakpoints in it")
         self.panel.show()
 
+    def _edit_breakpoint(self, widget, place, breakpoint: Breakpoint):
+        popover = BreakpointPopover(breakpoint)
+        popover.set_callbacks(self.breakpoints.note_change, self._remove_breakpoint)
+        # Note: Only known once a server has told.
+        if self._is_active(): popover.set_supported(self.session.supports)
+
+        # Note: Queued as the click that asks for it would also close it.
+        GLib.idle_add(popover.open, widget, place)
+
+    def _remove_breakpoint(self, breakpoint: Breakpoint):
+        self.breakpoints.remove( self.breakpoints.get_path_of(breakpoint), breakpoint )
+
+    def _go_to(self, path: str, line: int):
+        self.file_opener.open( Frame(path = path, line = line) )
+
     def _on_breakpoints_changed(self, path: str):
-        self._redraw_columns()
+        self._show_breakpoints()
 
         # Note: Lines only match the file on disk once it's saved.
         file = self.file_opener.get_file(path)
@@ -268,11 +257,31 @@ class Debugger:
         if not self._is_active(): return
         if not self.breakpoints.get_type(path) in self.session.adapter.file_types: return
 
-        self.session.set_breakpoints( path, self.breakpoints.get_all_in(path) )
+        self.session.breakpoints.set_breakpoints( path, self.breakpoints.get_all_in(path) )
 
-    def _redraw_columns(self):
-        for column in self._columns.values():
-            column.queue_draw()
+    def _show_breakpoints(self):
+        self.editor.redraw()
+        self.panel.breakpoints_tab.show_breakpoints( self.breakpoints.get_all() )
+
+    def _on_exceptions(self, filters: list[ExceptionFilter]):
+        self.exceptions.update(self.session.adapter.name, filters)
+        self._store.save( "exceptions", self.exceptions.to_dict() )
+        self._show_exceptions()
+
+    def _on_exception_toggled(self, adapter: str, filter_id: str, is_enabled: bool):
+        for item in self.exceptions.get(adapter):
+            if item.id == filter_id: item.is_enabled = is_enabled
+
+        self._store.save( "exceptions", self.exceptions.to_dict() )
+
+        if self._is_active() and self.session.adapter.name == adapter:
+            self.session.breakpoints.set_exceptions( self.exceptions.get_enabled(adapter) )
+
+    def _show_exceptions(self):
+        self.panel.breakpoints_tab.show_exceptions({
+            adapter.name: ( adapter.title, self.exceptions.get(adapter.name) )
+            for adapter in self._adapters.values()
+        })
 
     def _queue_clear(self):
         if self._clear_id: return
@@ -287,13 +296,6 @@ class Debugger:
     def _on_clear_timeout(self) -> bool:
         self._clear_id = None
         self._update_toolbar()
-        self._clear()
+        self.inspector.clear()
 
         return False
-
-    def _clear(self):
-        """ While the program runs, there is nothing to look into. """
-        self._execution_line.clear()
-        self.panel.frames_list.clear()
-        self.panel.variables_tree.clear()
-        self._redraw_columns()
