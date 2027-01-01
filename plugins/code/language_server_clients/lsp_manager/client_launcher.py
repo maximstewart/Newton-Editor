@@ -3,7 +3,7 @@
 # Lib imports
 
 # Application imports
-from .dto import ClientConfig
+from .dto import ClientCallbacks, ClientConfig
 from .log import Log
 from .project_history import ProjectHistory
 from .session import Session, SessionManager, SessionState
@@ -37,7 +37,12 @@ class ClientLauncher:
 
     def _setup_signals(self):
         self.sessions.set_state_callback(self._show_status)
-        self.tabs.set_callbacks(self._start, self.sessions.close, self._forget)
+        self.tabs.set_callbacks( ClientCallbacks(
+            on_start  = self._start,
+            on_stop   = self.sessions.close,
+            on_add    = self._add,
+            on_forget = self._forget
+        ) )
 
     def register(self, lang_id: str, lang_config: str):
         self.tabs.add_client(lang_id, lang_config)
@@ -77,6 +82,15 @@ class ClientLauncher:
         self.history.add(lang_id, project)
         page.set_projects( self.history.get(lang_id) )
         self._show_status(session)
+
+    def _add(self, lang_id: str, path: str):
+        """ Lists it without starting its client. One that's listed keeps its settings. """
+        page = self.tabs.get_page(lang_id)
+        page.show_project(path)
+        if self.history.has(lang_id, path): return
+
+        self.history.add( lang_id, page.get_project() )
+        page.set_projects( self.history.get(lang_id) )
 
     def _forget(self, lang_id: str, path: str):
         self.history.remove(lang_id, path)

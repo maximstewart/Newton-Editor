@@ -11,7 +11,7 @@ from .dto import Project
 
 
 class ProjectHistory:
-    """ The projects that each language's client was started for, latest first. """
+    """ The projects of each language's client, latest first. """
 
     def __init__(self):
         super(ProjectHistory, self).__init__()
@@ -26,6 +26,9 @@ class ProjectHistory:
 
     def get(self, lang_id: str) -> list[Project]:
         return list( self._projects.get(lang_id, []) )
+
+    def has(self, lang_id: str, path: str) -> bool:
+        return any( project.path == path for project in self.get(lang_id) )
 
     def add(self, lang_id: str, project: Project):
         self._projects[lang_id] = [ project, *self._get_others(lang_id, project.path) ]

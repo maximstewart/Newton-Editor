@@ -17,14 +17,15 @@ WIDTH: int = 220
 
 
 
-class ProjectList(Gtk.ScrolledWindow):
-    """ The projects a language client was started for before, latest first. """
+class ProjectList(Gtk.Box):
+    """ The projects of a language client, latest first, and a button to add one. """
 
     def __init__(self):
         super(ProjectList, self).__init__()
 
         self._on_select: callable = None
         self._on_remove: callable = None
+        self._on_add: callable    = None
 
         self._setup_styling()
         self._setup_signals()
@@ -33,7 +34,8 @@ class ProjectList(Gtk.ScrolledWindow):
 
 
     def _setup_styling(self):
-        self.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.set_orientation(Gtk.Orientation.VERTICAL)
+        self.set_spacing(8)
         self.set_size_request(WIDTH, -1)
         self.set_vexpand(True)
 
@@ -44,25 +46,33 @@ class ProjectList(Gtk.ScrolledWindow):
         ...
 
     def _load_widgets(self):
+        scrolled_win  = Gtk.ScrolledWindow()
         self.list_box = Gtk.ListBox()
-        placeholder   = Gtk.Label(label = "No projects opened yet")
+        self.add_bttn = Gtk.Button(label = "Add Project...")
+        placeholder   = Gtk.Label(label = "No projects added yet")
 
         placeholder.set_margin_top(12)
         placeholder.get_style_context().add_class("dim-label")
         placeholder.show()
 
         self.list_box.set_placeholder(placeholder)
-        self.add(self.list_box)
+        scrolled_win.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scrolled_win.add(self.list_box)
+
+        self.pack_start(scrolled_win, True, True, 0)
+        self.pack_start(self.add_bttn, False, False, 0)
 
         self._setup_widget_signals()
 
     def _setup_widget_signals(self):
         self.list_box.connect("row-selected", self._on_row_selected)
+        self.add_bttn.connect("clicked", lambda widget: self._on_add())
 
-    def set_callbacks(self, on_select: callable, on_remove: callable):
-        """ Both get the project's path. """
+    def set_callbacks(self, on_select: callable, on_remove: callable, on_add: callable):
+        """ The first two get the project's path. """
         self._on_select = on_select
         self._on_remove = on_remove
+        self._on_add    = on_add
 
     def set_projects(self, projects: list[Project]):
         for row in self.list_box.get_children():

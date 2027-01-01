@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 @dataclass
 class Project:
-    """ A folder that a language client was started for, and the settings used. """
+    """ A folder for a language client to work in, and the settings to start it with. """
     path: str    = ""
     address: str = ""
     port: int    = 0

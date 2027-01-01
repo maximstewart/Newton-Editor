@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 
 # Lib imports
+from gi.repository import GLib
+from gi.repository import Gtk
 
 # Application imports
 from ..harness.language_server import CLOSED
@@ -59,6 +61,32 @@ class DialogCase(LspCase):
         row = page.project_list.list_box.get_row_at_index(index)
         row.get_child().get_children()[1].clicked()
         self.app.wait(50)
+
+    def add(self, page, path: Path, response = Gtk.ResponseType.OK) -> str:
+        """ Picks it in the dialog that opens. Returns the folder that's shown first. """
+        shown = []
+
+        def pick() -> bool:
+            chooser = next(
+                item for item in Gtk.Window.list_toplevels()
+                if item.get_title() == "Add Project"
+            )
+            if not shown:
+                # Note: It loads folders in the background.
+                shown.append( chooser.get_current_folder() )
+                chooser.set_filename( str(path) )
+                return True
+
+            if not chooser.get_filename() == str(path): return True
+
+            chooser.response(response)
+            return False
+
+        GLib.timeout_add(100, pick)
+        page.project_list.add_bttn.clicked()
+        self.app.wait(50)
+
+        return shown[0]
 
     def stop(self, page):
         page.stop_bttn.clicked()
@@ -191,6 +219,47 @@ class Starting(DialogCase):
             lambda: self.server.get_methods("java")[-2:] == ["exit", CLOSED], "it to close"
         )
         self.app.load_plugin("lsp_manager")
+
+
+
+class AddingProjects(DialogCase):
+    def test_adding(self):
+        self.page.address_entry.set_text("localhost")
+        self.page.port_bttn.set_value(1234)
+        self.assertEqual( self.add(self.page, self.first), str( Path.home() ) )
+        self.assertEqual( self.add(self.page, self.second), str(self.folder) )
+
+        paths = [ str(self.second), str(self.first) ]
+        self.assertEqual(self.get_projects(self.page), paths)
+        self.assertEqual(self.get_selected(self.page), paths[0])
+        self.assertEqual( self.page.path_entry.get_text(), paths[0] )
+        self.assertTrue( self.page.start_bttn.get_sensitive() )
+        self.assertEqual( self.get_saved(), [
+            { "path": path, "address": "localhost", "port": 1234, "config": "" } for path in paths
+        ] )
+
+        # Note: Nothing is started, and other languages don't get it.
+        self.assertEqual(self.get_state("python"), "Not started")
+        self.assertEqual(self.server.messages, [])
+        self.assertEqual( self.get_projects( self.tabs.get_page("java") ), [] )
+
+    def test_cancelling(self):
+        self.add(self.page, self.first, Gtk.ResponseType.CANCEL)
+        self.assertEqual(self.get_projects(self.page), [])
+        self.assertEqual(self.page.path_entry.get_text(), "")
+        self.assertFalse( self.history.exists() )
+
+    def test_one_that_is_listed(self):
+        self.start_client("python", self.first)
+        self.add(self.page, self.second)
+        self.assertTrue( self.page.stop_bttn.get_visible() )
+
+        before = self.get_saved()
+        self.page.port_bttn.set_value(1234)
+        self.add(self.page, self.first)
+        self.assertEqual(self.get_saved(), before)
+        self.assertEqual( self.get_selected(self.page), str(self.first) )
+        self.assertEqual( self.page.port_bttn.get_value_as_int(), self.server.port )
 
 
 

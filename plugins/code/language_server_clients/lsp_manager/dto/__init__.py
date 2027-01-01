@@ -2,6 +2,7 @@
     LSP Manager DTO(s) Package
 """
 
+from .client_callbacks import ClientCallbacks
 from .client_config import ClientConfig
 from .feature import Feature
 from .fix_request import FixRequest

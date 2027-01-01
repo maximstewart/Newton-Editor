@@ -7,6 +7,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
 
 # Application imports
+from ..dto import ClientCallbacks
 from .client_page import ClientPage
 from .client_tab import ClientTab
 
@@ -21,9 +22,7 @@ class ClientTabs(Gtk.Notebook):
         self._pages: dict[str, ClientPage] = {}
         self._create_view: callable        = None
         self._remove_view: callable        = None
-        self._on_start: callable           = None
-        self._on_stop: callable            = None
-        self._on_forget: callable          = None
+        self._callbacks: ClientCallbacks   = ClientCallbacks()
 
         self._setup_styling()
         self._setup_signals()
@@ -51,14 +50,8 @@ class ClientTabs(Gtk.Notebook):
         self._create_view = create_view
         self._remove_view = remove_view
 
-    def set_callbacks(self, on_start: callable, on_stop: callable, on_forget: callable):
-        """
-            All get the language's id. 'on_forget' also gets the path of the
-            project to remove from its history.
-        """
-        self._on_start  = on_start
-        self._on_stop   = on_stop
-        self._on_forget = on_forget
+    def set_callbacks(self, callbacks: ClientCallbacks):
+        self._callbacks = callbacks
 
     def get_page(self, lang_id: str) -> ClientPage:
         return self._pages.get(lang_id)
@@ -68,7 +61,7 @@ class ClientTabs(Gtk.Notebook):
 
         page = ClientPage(lang_id, lang_config)
 
-        page.set_callbacks(self._on_start, self._on_stop, self._on_forget)
+        page.set_callbacks(self._callbacks)
         page.set_source_view( *self._create_view() )
         page.show()
 

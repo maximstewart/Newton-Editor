@@ -14,7 +14,7 @@ from gi.repository import Pango
 # Application imports
 from core.widgets.code.source_buffer import SourceBuffer
 
-from ..dto import Project
+from ..dto import ClientCallbacks, Project
 from ..lsp.config import get_lsp_host_addr, get_lsp_host_port
 from .project_list import ProjectList
 
@@ -29,15 +29,13 @@ class ClientPage(Gtk.Grid):
     def __init__(self, lang_id: str, lang_config: str):
         super(ClientPage, self).__init__()
 
-        self._lang_id: str             = lang_id
-        self._lang_config: str         = lang_config
-        self._projects: list[Project]  = []
-        self._is_active: bool          = False
-        self.source_view               = None
+        self._lang_id: str               = lang_id
+        self._lang_config: str           = lang_config
+        self._projects: list[Project]    = []
+        self._is_active: bool            = False
+        self.source_view                 = None
 
-        self._on_start: callable       = None
-        self._on_stop: callable        = None
-        self._on_forget: callable      = None
+        self._callbacks: ClientCallbacks = ClientCallbacks()
 
         self._setup_styling()
         self._setup_signals()
@@ -119,13 +117,14 @@ class ClientPage(Gtk.Grid):
         #       the project of the path that was set ends there.
         self.project_list.set_callbacks(
             self.path_entry.set_text,
-            lambda project_path: self._on_forget(self._lang_id, project_path)
+            lambda project_path: self._callbacks.on_forget(self._lang_id, project_path),
+            self._on_add_project
         )
         self.path_entry.connect("changed", self._on_path_changed)
         self.path_bttn.connect("file-set", self._on_file_set)
         self.default_bttn.connect("clicked", lambda widget: self._show_config(""))
-        self.start_bttn.connect("clicked", lambda widget: self._on_start(self._lang_id))
-        self.stop_bttn.connect("clicked", lambda widget: self._on_stop(self._lang_id))
+        self.start_bttn.connect("clicked", lambda widget: self._callbacks.on_start(self._lang_id))
+        self.stop_bttn.connect("clicked", lambda widget: self._callbacks.on_stop(self._lang_id))
 
     def _on_path_changed(self, widget):
         project_path = widget.get_text()
@@ -146,6 +145,30 @@ class ClientPage(Gtk.Grid):
 
     def _on_file_set(self, widget):
         self.path_entry.set_text( widget.get_filename() or "" )
+
+    def _on_add_project(self):
+        project_path = self._choose_folder()
+        if project_path: self._callbacks.on_add(self._lang_id, project_path)
+
+    def _choose_folder(self) -> str:
+        """ Returns an empty text if it was cancelled. """
+        chooser = Gtk.FileChooserDialog(
+            title         = "Add Project",
+            transient_for = self.get_toplevel(),
+            action        = Gtk.FileChooserAction.SELECT_FOLDER
+        )
+        chooser.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Add", Gtk.ResponseType.OK)
+        chooser.set_default_response(Gtk.ResponseType.OK)
+        # Note: Projects tend to be next to each other.
+        chooser.set_current_folder(
+            path.dirname( self.path_entry.get_text() ) or path.expanduser("~")
+        )
+
+        response     = chooser.run()
+        project_path = chooser.get_filename()
+        chooser.destroy()
+
+        return project_path or "" if response == Gtk.ResponseType.OK else ""
 
     def _find_project(self, project_path: str) -> Project:
         return next(
@@ -171,11 +194,8 @@ class ClientPage(Gtk.Grid):
         self.start_bttn.set_sensitive( bool( self.path_entry.get_text() ) )
         self.stop_bttn.set_visible(self._is_active)
 
-    def set_callbacks(self, on_start: callable, on_stop: callable, on_forget: callable):
-        """ As in ClientTabs. """
-        self._on_start  = on_start
-        self._on_stop   = on_stop
-        self._on_forget = on_forget
+    def set_callbacks(self, callbacks: ClientCallbacks):
+        self._callbacks = callbacks
 
     def set_source_view(self, scrolled_win: Gtk.ScrolledWindow, source_view):
         # Note: Plugins expect ours, and views start with one from Gtk.
@@ -189,6 +209,10 @@ class ClientPage(Gtk.Grid):
 
         self.attach(child = scrolled_win, left = 1, top = 3, width = 1, height = 1)
         self._show_config("")
+
+    def show_project(self, project_path: str):
+        """ With the default config, and the address that's shown now, if it's a new one. """
+        self.path_entry.set_text(project_path)
 
     def set_projects(self, projects: list[Project]):
         self._projects = projects
