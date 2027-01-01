@@ -5,7 +5,7 @@ A Python + Gtk 3 based quasi-IDE.
 [TODO](TODO.md)
 
 ### Testing
-Starts a real Newton on a hidden display, with its own settings, and tests it.
+Starts Newton on a hidden display, with isolated settings and tests it.
 
 ```
 python3 tests                 # all tests but the slow ones
@@ -15,7 +15,7 @@ python3 tests --show core     # watch it in a window
 python3 tests --list          # what there is
 ```
 
-Tests are skipped if they need something that isn't installed, and the output says how to
+Tests are skipped if they need something that isn't installed and the output says how to
 install it. See [tests/README.md](tests/README.md) for all options and how to add tests.
 
 ### Images
