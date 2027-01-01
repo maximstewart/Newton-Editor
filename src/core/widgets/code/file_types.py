@@ -14,11 +14,13 @@ from gi.repository import GtkSource
 
 
 
-UNKNOWN_TYPE: str         = "octet-stream"
+UNKNOWN_TYPE: str         = "buffer"
+
 # Note: Options of 'env' that have their value in the next word.
 ENV_OPTIONS: list[str]    = ["-u", "-C", "--unset", "--chdir"]
 VERSION: re.Pattern       = re.compile(r"[\d.]+$")
 EXTENSION: re.Pattern     = re.compile(r"\*(\.\w+)")
+
 # Note: GtkSource's languages, and the programs that run scripts in them.
 PROGRAMS: dict[str, str]  = {
     "awk":        "awk gawk mawk nawk",
@@ -56,11 +58,6 @@ LANGUAGES: dict[str, str] = {
 
 
 class FileTypes:
-    """
-        Finds out which of GtkSource's languages a file is in. Plugins go by a name that
-        comes from its content type instead, such as 'shellscript' for 'sh'.
-    """
-
     def __init__(self):
         super(FileTypes, self).__init__()
 
@@ -68,7 +65,6 @@ class FileTypes:
 
 
     def get_all(self) -> list[tuple[str, str]]:
-        """ The id and name of each, without those that are only parts of others. """
         languages = [ self.get_language(name) for name in self._manager.get_language_ids() ]
         return sorted(
             (language.get_id(), language.get_name())
@@ -76,11 +72,9 @@ class FileTypes:
         )
 
     def get_language(self, language_id: str) -> GtkSource.Language:
-        """ Returns None if there is no such language. """
         return self._manager.get_language(language_id) if language_id else None
 
     def find(self, text: str) -> str:
-        """ Takes an id, a name, or a program, such as 'bash'. Returns an empty text if unknown. """
         text  = text.lower()
         names = { name.lower(): language_id for language_id, name in self.get_all() }
 
@@ -96,18 +90,15 @@ class FileTypes:
         return self._get_id( self._manager.guess_language(None, content_type) )
 
     def find_by_shebang(self, line: str) -> str:
-        """ Gets the first line, and returns an empty text if it doesn't tell. """
         if not line.startswith("#!"): return ""
 
         program = self._get_program( line[2:].split() )
         return LANGUAGES.get(program) or LANGUAGES.get( VERSION.sub("", program), "" )
 
     def is_known_name(self, fname: str) -> bool:
-        """ If there is no need to look at what's in the file. """
         return bool( self.find_by_name(fname) ) or not self.get_ftype_by_name(fname) == UNKNOWN_TYPE
 
     def get_ftype(self, language_id: str) -> str:
-        """ What files of the language get as their type if they have its extension. """
         language = self.get_language(language_id)
         types    = [ self.to_ftype(name) for name in language.get_mime_types() ]
         found    = EXTENSION.match( (language.get_globs() or [""])[0] )
@@ -133,7 +124,6 @@ class FileTypes:
         return language.get_id() if language else ""
 
     def _get_program(self, words: list[str]) -> str:
-        """ Looks through 'env', such as in '/usr/bin/env -S LANG=C python3 -u'. """
         if not words: return ""
 
         program = os.path.basename(words[0])
