@@ -29,7 +29,7 @@ above the line, until you leave.
 | `:w`, `:wa` | Saves the file, or all of them |
 | `:q`, `:wq` | Closes the file, or saves it first. `:q!` drops unsaved changes |
 | `:bn`, `:bp` | Next or previous open file |
-| `:definition`, `:references`, `:implementations` | From `symbols_completer`. A language server answers if one runs |
+| `:definition`, `:references`, `:implementations` | From `symbols_completer`, also as Ctrl+G, Ctrl+J, and Ctrl+Shift+J. A language server answers if one runs |
 | `:transparency 80` | Sets the background, from `0` for see-through to `100` for solid. `:transparency` alone shows the current one |
 | `:help` | Lists the commands |
 

@@ -22,7 +22,7 @@ class FallbackKeys(FallbackCase, KeysCase):
 
         self.app.open(self.path)
         self.app.set_cursor(0, 20)
-        self.press("ctrl+shift+i")
+        self.press("ctrl+shift+j")
         self.assert_place(self.path, 3)
 
     def test_picking(self):

@@ -11,9 +11,9 @@ from ..navigation import Requests, DEFINITION, IMPLEMENTATIONS, REFERENCES
 class PlaceCommand:
     """ Base for commands that look for what is under the cursor. """
 
-    name: str                = ""
-    binding: str | list[str] = ""
-    kind: str                = ""
+    name: str    = ""
+    binding: str = ""
+    kind: str    = ""
 
     def __init__(self, requests: Requests):
         super(PlaceCommand, self).__init__()
@@ -48,14 +48,13 @@ class Definition(PlaceCommand):
 
 
 class References(PlaceCommand):
-    name: str          = "find_references"
-    # Note: Has no key, but is ':references' in command mode.
-    binding: list[str] = []
-    kind: str          = REFERENCES
+    name: str    = "find_references"
+    binding: str = "<Control>j"
+    kind: str    = REFERENCES
 
 
 
 class Implementation(PlaceCommand):
     name: str    = "find_implementations"
-    binding: str = "<Shift><Control>i"
+    binding: str = "<Shift><Control>j"
     kind: str    = IMPLEMENTATIONS
