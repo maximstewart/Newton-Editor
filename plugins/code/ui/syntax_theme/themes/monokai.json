@@ -1,0 +1,37 @@
+{
+    "name": "Monokai",
+    "editor": {
+        "text": "#f8f8f2",
+        "cursor": "#f8f8f0",
+        "selection": "#49483e",
+        "current_line": "#202020",
+        "line_numbers": "#8f908a",
+        "brackets": "#49483e"
+    },
+    "styles": {
+        "comment": {"color": "#75715e"},
+        "string": {"color": "#e6db74"},
+        "string.special": {"color": "#e6db74"},
+        "escape": {"color": "#ae81ff"},
+        "number": {"color": "#ae81ff"},
+        "constant": {"color": "#ae81ff"},
+        "constant.builtin": {"color": "#ae81ff"},
+        "keyword": {"color": "#f92672"},
+        "operator": {"color": "#f92672"},
+        "function": {"color": "#a6e22e"},
+        "function.builtin": {"color": "#66d9ef"},
+        "type": {"color": "#66d9ef", "italic": true},
+        "type.builtin": {"color": "#66d9ef", "italic": true},
+        "variable.builtin": {"color": "#a6e22e"},
+        "variable.parameter": {"color": "#fd971f", "italic": true},
+        "key": {"color": "#a6e22e"},
+        "property": {"color": "#66d9ef", "italic": true},
+        "tag": {"color": "#f92672"},
+        "attribute": {"color": "#a6e22e"},
+        "heading": {"color": "#f92672", "bold": true},
+        "link": {"color": "#e6db74"},
+        "raw": {"color": "#e6db74"},
+        "emphasis": {"italic": true},
+        "strong": {"bold": true}
+    }
+}

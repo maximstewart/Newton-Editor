@@ -1,0 +1,37 @@
+{
+    "name": "Twilight",
+    "editor": {
+        "text": "#f8f8f8",
+        "cursor": "#a7a7a7",
+        "selection": "rgba(221, 240, 255, 0.2)",
+        "current_line": "rgba(255, 255, 255, 0.03)",
+        "line_numbers": "#e2e2e2",
+        "brackets": "rgba(255, 255, 255, 0.25)"
+    },
+    "styles": {
+        "comment": {"color": "#5f5a60", "italic": true},
+        "string": {"color": "#8f9d6a"},
+        "string.special": {"color": "#e9c062"},
+        "escape": {"color": "#cf6a4c"},
+        "number": {"color": "#cf6a4c"},
+        "constant": {"color": "#cf6a4c"},
+        "constant.builtin": {"color": "#cf6a4c"},
+        "keyword": {"color": "#cda869"},
+        "operator": {"color": "#cda869"},
+        "function": {"color": "#ac885b"},
+        "function.builtin": {"color": "#dad085"},
+        "type": {"color": "#9b859d"},
+        "type.builtin": {"color": "#f9ee98"},
+        "variable.builtin": {"color": "#7587a6"},
+        "variable.parameter": {"color": "#7587a6"},
+        "key": {"color": "#7587a6"},
+        "property": {"color": "#9b859d"},
+        "tag": {"color": "#ac885b"},
+        "attribute": {"color": "#7587a6"},
+        "heading": {"color": "#cf6a4c", "bold": true},
+        "link": {"color": "#8f9d6a"},
+        "raw": {"color": "#8f9d6a"},
+        "emphasis": {"italic": true},
+        "strong": {"bold": true}
+    }
+}

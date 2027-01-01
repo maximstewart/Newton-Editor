@@ -25,8 +25,9 @@ class CompletionPopup(Gtk.Popover):
         super(CompletionPopup, self).__init__()
 
         self._completion: Completion = None
-        # Note: Nothing is selected until the user goes to it.
-        self._index: int             = -1
+        self._index: int             = 0
+        # Note: If the user went to the selected row, and it isn't just the first one.
+        self._is_picked: bool        = False
         self._on_take: callable      = None
 
         self._setup_styling()
@@ -101,7 +102,6 @@ class CompletionPopup(Gtk.Popover):
 
     def open(self, completion: Completion):
         self._completion = completion
-        self._index      = -1
         hidden           = completion.count - len(completion.rows)
 
         self.store.clear()
@@ -111,8 +111,9 @@ class CompletionPopup(Gtk.Popover):
         self.title_lbl.set_visible( bool(completion.title) )
         self.more_lbl.set_text(f"... and {hidden} more")
         self.more_lbl.set_visible(hidden > 0)
-        self.scroller.get_vadjustment().set_value(0)
         self._fit_to_rows()
+        self._select(0)
+        self._is_picked = False
 
         self.show()
 
@@ -135,24 +136,32 @@ class CompletionPopup(Gtk.Popover):
     def is_open(self) -> bool:
         return bool(self._completion)
 
-    def has_selected(self) -> bool:
-        return self.is_open() and self._index >= 0
+    def is_done(self, line: str) -> bool:
+        """
+            If the line can run as it is. That's if it already ends with one of the rows,
+            or none was started, as 'ls src/' would turn into a file in there otherwise.
+        """
+        if self._is_picked: return False
+
+        before = self._completion.before
+        return line == before or any(
+            line in [ before + row.text, before + row.text.removesuffix("/") ]
+            for row in self._completion.rows
+        )
 
     def move(self, step: int):
-        """ Past either end, nothing is selected, and then it goes on at the other one. """
-        count       = len(self._completion.rows)
-        self._index = (self._index + 1 + step) % (count + 1) - 1
+        """ Goes on at the other end past either one. """
+        self._select( (self._index + step) % len(self._completion.rows) )
+        self._is_picked = True
 
-        selection   = self.tree_view.get_selection()
-        if self._index < 0:
-            selection.unselect_all()
-            return
+    def _select(self, index: int):
+        self._index = index
+        path        = Gtk.TreePath(index)
 
-        path = Gtk.TreePath(self._index)
-        selection.select_path(path)
+        self.tree_view.get_selection().select_path(path)
         self.tree_view.scroll_to_cell(path)
 
     def get_taken(self) -> tuple[str, CompletionRow]:
-        """ The line with the selected row, or the first one, and the row. """
-        row = self._completion.rows[ max(self._index, 0) ]
+        """ The line with the selected row, and the row. """
+        row = self._completion.rows[self._index]
         return self._completion.before + row.text, row

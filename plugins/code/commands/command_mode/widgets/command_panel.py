@@ -144,7 +144,7 @@ class CommandPanel(Gtk.Box):
                 self.popup.move(1)
             case Gdk.KEY_Tab:
                 self._take()
-            case Gdk.KEY_Return | Gdk.KEY_KP_Enter if self.popup.has_selected():
+            case Gdk.KEY_Return | Gdk.KEY_KP_Enter if not self.popup.is_done( self.entry.get_text() ):
                 self._take()
             case Gdk.KEY_Escape:
                 self.popup.close()

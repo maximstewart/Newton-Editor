@@ -1,0 +1,37 @@
+{
+    "name": "Tomorrow Night",
+    "editor": {
+        "text": "#c5c8c6",
+        "cursor": "#aeafad",
+        "selection": "#373b41",
+        "current_line": "#282a2e",
+        "line_numbers": "#c5c8c6",
+        "brackets": "#4b4e55"
+    },
+    "styles": {
+        "comment": {"color": "#969896"},
+        "string": {"color": "#b5bd68"},
+        "string.special": {"color": "#cc6666"},
+        "escape": {"color": "#de935f"},
+        "number": {"color": "#de935f"},
+        "constant": {"color": "#ced1cf"},
+        "constant.builtin": {"color": "#de935f"},
+        "keyword": {"color": "#b294bb"},
+        "operator": {"color": "#8abeb7"},
+        "function": {"color": "#81a2be"},
+        "function.builtin": {"color": "#81a2be"},
+        "type": {"color": "#f0c674"},
+        "type.builtin": {"color": "#b294bb"},
+        "variable.builtin": {"color": "#cc6666"},
+        "variable.parameter": {"color": "#de935f"},
+        "key": {"color": "#cc6666"},
+        "property": {"color": "#f0c674"},
+        "tag": {"color": "#cc6666"},
+        "attribute": {"color": "#cc6666"},
+        "heading": {"color": "#b5bd68", "bold": true},
+        "link": {"color": "#b5bd68"},
+        "raw": {"color": "#b5bd68"},
+        "emphasis": {"italic": true},
+        "strong": {"bold": true}
+    }
+}

@@ -224,30 +224,54 @@ class Keys(Completing):
     def test_going_through_it(self):
         self.type("w")
         seen = [ self.get_selected() ]
-        for key in ["Down", "Down", "Down", "Down", "Down", "Up", "Up", "Up"]:
+        for key in ["Down", "Down", "Down", "Up", "Up"]:
             self.press(key)
             seen.append( self.get_selected() )
 
-        self.assertEqual(seen, [None, "w", "wa", "wq", None, "w", None, "wq", "wa"])
+        self.assertEqual(seen, ["w", "wa", "wq", "w", "wq", "wa"])
         self.assertEqual(self.line, "w", "It should only change once it's taken")
         self.press("Tab")
         self.assertEqual(self.line, "wa")
 
     def test_enter(self):
+        """ The first one only takes what's selected, unless the line is done. """
         self.app.set_text("b\na\n")
         self.type("so")
-        self.press("Down", "Return")
+        self.press("Return")
         self.assertEqual(self.line, "sort")
         self.assert_text("b\na\n")
+        self.assertFalse( self.popup.is_open() )
 
-        # Note: What's typed runs as it is, even if something fits.
-        self.type("s")
-        self.assertTrue( self.popup.is_open() )
-        self.assertFalse( self.panel._on_popup_key(Gdk.KEY_Return) )
         self.type("sort")
         self.panel.entry.emit("activate")
         self.assertFalse( self.popup.is_open() )
         self.assert_text("a\nb\n")
+
+    def test_lines_that_are_done(self):
+        for text, is_done in [
+            ("w", True), ("wa", True), ("so", False), ("%so", False), ("%sort", True), ("W", False),
+            ("filetype ", True), ("filetype p", False), ("filetype python", True),
+            ("!ls src/", True), ("!ls src", True), ("!ls sr", False), ("!ls src/o", False),
+            ("!cat src/one.py", True), ("e ", True), ("e src/one.py", True), ("e src/on", False)
+        ]:
+            self.type(text)
+            self.assertTrue(self.popup.is_open(), text)
+            self.assertEqual(self.popup.is_done(text), is_done, text)
+
+    def test_what_was_gone_to_is_taken(self):
+        self.type("w")
+        self.press("Down", "Return")
+        self.assertEqual(self.line, "wa")
+        self.type("filetype ")
+        self.press("Down", "Up", "Return")
+        self.assertEqual(self.line, "filetype auto")
+
+        # Note: Only until something else is typed.
+        self.type("wa")
+        self.press("Down")
+        self.type("w")
+        self.assertEqual(self.get_selected(), "w")
+        self.assertTrue( self.popup.is_done("w") )
 
     def test_escape(self):
         self.type("w")

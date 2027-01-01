@@ -14,7 +14,7 @@ from gi.repository import GtkSource
 
 
 
-UNKNOWN_TYPE: str         = "buffer"
+UNKNOWN_TYPE: str         = "octet-stream"
 
 # Note: Options of 'env' that have their value in the next word.
 ENV_OPTIONS: list[str]    = ["-u", "-C", "--unset", "--chdir"]

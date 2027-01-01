@@ -106,7 +106,7 @@ class RealKeys(CommandModeMixin, KeysCase):
         self.press("Tab")
         self.assertEqual(self.line, "e src/")
         self.type("m")
-        self.press("Down", "Down")
+        self.press("Down")
         self.assertTrue( self.panel.entry.is_focus() )
         self.press("Return")
         self.assertEqual(self.line, "e src/main_test.py")
@@ -151,7 +151,7 @@ class RealKeys(CommandModeMixin, KeysCase):
     def test_file_type(self):
         self.press(TOGGLE)
         self.type("filetype gds")
-        self.press("Down", "Return", "Return")
+        self.press("Return", "Return")
         self.assertEqual(self.app.buffer.get_language().get_id(), "gdscript")
         self.app.view.command.exec_with_args("set_file_type", self.app.view, "")
 

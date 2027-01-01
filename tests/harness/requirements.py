@@ -121,7 +121,7 @@ GODOT       = Requirement(
     how = "Have it as 'godot', or set GODOT to its path"
 )
 TREE_SITTER = Requirement(
-    "tree_sitter's compiled files", "finding what can be folded", "", "",
+    "tree_sitter's compiled files", "folding, and coloring code", "", "",
     check = TREE_SITTER_CHECK.format(PLUGIN),
     how   = "Put the '_binding' of the tree-sitter package from pip into the plugin's "
             "libs/tree_sitter, and what languages/scripts/build.sh makes into languages"

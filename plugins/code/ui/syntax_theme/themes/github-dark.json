@@ -1,0 +1,37 @@
+{
+    "name": "GitHub Dark",
+    "editor": {
+        "text": "#ffffff",
+        "cursor": "#ffffff",
+        "selection": "#003f8e",
+        "current_line": "#00346e",
+        "line_numbers": "#7388b5",
+        "brackets": "#404f7d"
+    },
+    "styles": {
+        "comment": {"color": "#7285b7"},
+        "string": {"color": "#9fcef6"},
+        "string.special": {"color": "#ff9da4"},
+        "escape": {"color": "#ffc58f"},
+        "number": {"color": "#ffc58f"},
+        "constant": {"color": "#ffffff"},
+        "constant.builtin": {"color": "#ffc58f"},
+        "keyword": {"color": "#ff7b72"},
+        "operator": {"color": "#79c0ff"},
+        "function": {"color": "#bbdaff"},
+        "function.builtin": {"color": "#bbdaff"},
+        "type": {"color": "#ffeead"},
+        "type.builtin": {"color": "#ff7b72"},
+        "variable.builtin": {"color": "#ffffff"},
+        "variable.parameter": {"color": "#ffc58f"},
+        "key": {"color": "#ff9da4"},
+        "property": {"color": "#ffeead"},
+        "tag": {"color": "#ff9da4"},
+        "attribute": {"color": "#ff9da4"},
+        "heading": {"color": "#9fcef6", "bold": true},
+        "link": {"color": "#9fcef6"},
+        "raw": {"color": "#9fcef6"},
+        "emphasis": {"italic": true},
+        "strong": {"bold": true}
+    }
+}

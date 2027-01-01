@@ -1,0 +1,37 @@
+{
+    "name": "Dracula",
+    "editor": {
+        "text": "#f8f8f2",
+        "cursor": "#f8f8f0",
+        "selection": "#44475a",
+        "current_line": "#44475a",
+        "line_numbers": "#909194",
+        "brackets": "#a29709"
+    },
+    "styles": {
+        "comment": {"color": "#6272a4"},
+        "string": {"color": "#f1fa8c"},
+        "string.special": {"color": "#f1fa8c"},
+        "escape": {"color": "#ff79c6"},
+        "number": {"color": "#bd93f9"},
+        "constant": {"color": "#bd93f9"},
+        "constant.builtin": {"color": "#bd93f9"},
+        "keyword": {"color": "#ff79c6"},
+        "operator": {"color": "#ff79c6"},
+        "function": {"color": "#50fa7b"},
+        "function.builtin": {"color": "#8be9fd"},
+        "type": {"color": "#66d9ef", "italic": true},
+        "type.builtin": {"color": "#8be9fd", "italic": true},
+        "variable.builtin": {"color": "#50fa7b"},
+        "variable.parameter": {"color": "#ffb86c", "italic": true},
+        "key": {"color": "#50fa7b"},
+        "property": {"color": "#66d9ef", "italic": true},
+        "tag": {"color": "#ff79c6"},
+        "attribute": {"color": "#50fa7b"},
+        "heading": {"color": "#ff79c6", "bold": true},
+        "link": {"color": "#f1fa8c"},
+        "raw": {"color": "#f1fa8c"},
+        "emphasis": {"italic": true},
+        "strong": {"bold": true}
+    }
+}

@@ -1,0 +1,37 @@
+{
+    "name": "Nord",
+    "editor": {
+        "text": "#d8dee9",
+        "cursor": "#d8dee9",
+        "selection": "rgba(67, 76, 94, 0.8)",
+        "current_line": "rgba(67, 76, 94, 0.8)",
+        "line_numbers": "#616e88",
+        "brackets": "rgba(136, 192, 208, 0.4)"
+    },
+    "styles": {
+        "comment": {"color": "#616e88"},
+        "string": {"color": "#a3be8c"},
+        "string.special": {"color": "#bf616a"},
+        "escape": {"color": "#ebcb8b"},
+        "number": {"color": "#b48ead"},
+        "constant": {"color": "#d8dee9"},
+        "constant.builtin": {"color": "#5e81ac"},
+        "keyword": {"color": "#81a1c1"},
+        "operator": {"color": "#81a1c1"},
+        "function": {"color": "#8fbcbb"},
+        "function.builtin": {"color": "#8fbcbb"},
+        "type": {"color": "#81a1c1"},
+        "type.builtin": {"color": "#d8dee9"},
+        "variable.builtin": {"color": "#8fbcbb"},
+        "variable.parameter": {"color": "#8fbcbb"},
+        "key": {"color": "#8fbcbb"},
+        "property": {"color": "#81a1c1"},
+        "tag": {"color": "#8fbcbb"},
+        "attribute": {"color": "#d8dee9"},
+        "heading": {"color": "#81a1c1", "bold": true},
+        "link": {"color": "#a3be8c"},
+        "raw": {"color": "#a3be8c"},
+        "emphasis": {"italic": true},
+        "strong": {"bold": true}
+    }
+}

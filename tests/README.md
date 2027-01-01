@@ -32,7 +32,7 @@ to install it. For all at once:
 - **Arch:** `sudo pacman -S --needed gtk3 libappindicator xorg-server-xephyr xorg-server-xvfb openbox xdotool ripgrep git neovim python-debugpy gdb gcc`
 - **Debian, Ubuntu:** `sudo apt install libgtk-3-bin gir1.2-appindicator3-0.1 xserver-xephyr xvfb openbox xdotool ripgrep git neovim python3-debugpy gdb gdbserver g++`
 
-Folding also needs the compiled files of `tree_sitter`, which aren't in git.
+Folding and `syntax_theme` also need the compiled files of `tree_sitter`, which aren't in git.
 
 `test_keys` modules press real keys, which takes an X display. Without Xvfb they run in a
 Xephyr window, which pops up for that long.

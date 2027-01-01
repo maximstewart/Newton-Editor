@@ -1,0 +1,37 @@
+{
+    "name": "Solarized Dark",
+    "editor": {
+        "text": "#839496",
+        "cursor": "#d30102",
+        "selection": "rgba(255, 255, 255, 0.1)",
+        "current_line": "rgba(255, 255, 255, 0.1)",
+        "line_numbers": "#d0edf7",
+        "brackets": "rgba(147, 161, 161, 0.5)"
+    },
+    "styles": {
+        "comment": {"color": "#657b83", "italic": true},
+        "string": {"color": "#2aa198"},
+        "string.special": {"color": "#d30102"},
+        "escape": {"color": "#cb4b16"},
+        "number": {"color": "#d33682"},
+        "constant": {"color": "#cb4b16"},
+        "constant.builtin": {"color": "#b58900"},
+        "keyword": {"color": "#859900"},
+        "operator": {"color": "#859900"},
+        "function": {"color": "#268bd2"},
+        "function.builtin": {"color": "#268bd2"},
+        "type": {"color": "#859900"},
+        "type.builtin": {"color": "#839496"},
+        "variable.builtin": {"color": "#268bd2"},
+        "variable.parameter": {"color": "#268bd2"},
+        "key": {"color": "#268bd2"},
+        "property": {"color": "#859900"},
+        "tag": {"color": "#268bd2"},
+        "attribute": {"color": "#839496"},
+        "heading": {"color": "#859900", "bold": true},
+        "link": {"color": "#2aa198"},
+        "raw": {"color": "#2aa198"},
+        "emphasis": {"italic": true},
+        "strong": {"bold": true}
+    }
+}

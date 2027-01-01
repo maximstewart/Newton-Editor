@@ -1,0 +1,37 @@
+{
+    "name": "Cobalt",
+    "editor": {
+        "text": "#ffffff",
+        "cursor": "#ffffff",
+        "selection": "rgba(179, 101, 57, 0.75)",
+        "current_line": "rgba(0, 0, 0, 0.35)",
+        "line_numbers": "#8091a0",
+        "brackets": "rgba(255, 255, 255, 0.15)"
+    },
+    "styles": {
+        "comment": {"color": "#0088ff", "italic": true},
+        "string": {"color": "#3ad900"},
+        "string.special": {"color": "#80ffc2"},
+        "escape": {"color": "#ff628c"},
+        "number": {"color": "#ff628c"},
+        "constant": {"color": "#ff628c"},
+        "constant.builtin": {"color": "#ff628c"},
+        "keyword": {"color": "#ff9d00"},
+        "operator": {"color": "#ff9d00"},
+        "function": {"color": "#ffdd00"},
+        "function.builtin": {"color": "#ffb054"},
+        "type": {"color": "#80ffbb"},
+        "type.builtin": {"color": "#ffee80"},
+        "variable.builtin": {"color": "#ff80e1"},
+        "variable.parameter": {"color": "#cccccc"},
+        "key": {"color": "#cccccc"},
+        "property": {"color": "#80ffbb"},
+        "tag": {"color": "#ffdd00"},
+        "attribute": {"color": "#ffdd00"},
+        "heading": {"color": "#c8e4fd", "bold": true},
+        "link": {"color": "#3ad900"},
+        "raw": {"color": "#3ad900"},
+        "emphasis": {"italic": true},
+        "strong": {"bold": true}
+    }
+}
