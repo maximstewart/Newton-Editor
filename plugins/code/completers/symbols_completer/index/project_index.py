@@ -44,16 +44,19 @@ class ProjectIndex:
         # Note: Made from the files once they're needed.
         self._classes: dict[str, list[ClassInfo]] = None
         self._folders: set[str]                   = None
+        self._modules: dict[str, list[FileSymbols]] = None
+        self._waiting: list[callable]             = []
 
 
     def set_problem_callback(self, on_problem: callable):
         """ Gets why files can't be found or read. """
         self._on_problem = on_problem
 
-    def refresh(self):
+    def refresh(self, is_forced: bool = False):
         """ Reads what has changed since the last time. """
-        now = time.monotonic()
-        if self._refreshed_at and now - self._refreshed_at < REFRESH_DELAY: return
+        now       = time.monotonic()
+        is_recent = self._refreshed_at and now - self._refreshed_at < REFRESH_DELAY
+        if is_recent and not is_forced: return
 
         self._refreshed_at = now
         self._file_list.search(self._on_listed)
@@ -71,9 +74,21 @@ class ProjectIndex:
         self._is_closed = True
         if self._idle_id: GLib.source_remove(self._idle_id)
         self._idle_id   = None
+        self._waiting.clear()
 
     def is_reading(self) -> bool:
         return bool(self._queue)
+
+    def call_when_read(self, on_read: callable):
+        """ Right away, if there's nothing left to read. """
+        self._waiting.append(on_read)
+        self._tell_if_read()
+
+    def put(self, file: FileSymbols):
+        """ For a file with unsaved changes. It's read from the disk again on the next refresh. """
+        self._files[file.path] = file
+        self._times.pop(file.path, None)
+        self._forget_names()
 
     def get_files(self) -> list[FileSymbols]:
         return list( self._files.values() )
@@ -100,10 +115,22 @@ class ProjectIndex:
 
         return name in self._folders
 
+    def get_modules(self, name: str) -> list[FileSymbols]:
+        """ The files with that name, and packages, whose own file is in a folder with it. """
+        if self._modules is None:
+            self._modules = {}
+            for path, file in self._files.items():
+                stem = Path(path).stem
+                if stem == "__init__": stem = Path(path).parent.name
+                self._modules.setdefault(stem, []).append(file)
+
+        return self._modules.get(name, [])
+
     def _on_listed(self, files: dict[str, int] | None):
         if self._is_closed: return
         if files is None:
             self._on_problem("ripgrep (rg) isn't installed")
+            self._tell_if_read()
             return
 
         for path in self._files.keys() - files.keys():
@@ -115,6 +142,13 @@ class ProjectIndex:
             if not self._times.get(path) == changed_at: self._queue[path] = changed_at
 
         self._start_reading()
+        self._tell_if_read()
+
+    def _tell_if_read(self):
+        if self._queue or self._file_list.is_searching(): return
+
+        waiting, self._waiting = self._waiting, []
+        for on_read in waiting: on_read()
 
     def _start_reading(self):
         if self._idle_id or not self._queue: return
@@ -137,6 +171,8 @@ class ProjectIndex:
         if self._queue: return True
 
         self._idle_id = None
+        self._tell_if_read()
+
         return False
 
     def _read(self, path: str):
@@ -152,3 +188,4 @@ class ProjectIndex:
     def _forget_names(self):
         self._classes = None
         self._folders = None
+        self._modules = None

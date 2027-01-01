@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 # Lib imports
 
 # Application imports
-from .symbol import Symbol
+from .symbol import Symbol, add_symbol
 
 
 
@@ -17,9 +17,10 @@ class ClassInfo:
     start: int                 = 0
     end: int                   = 0
     path: str                  = ""
+    # Note: Where its name is.
+    line: int                  = 0
+    column: int                = 0
 
     def add(self, symbol: Symbol):
         """ The first one counts, unless only a later one tells what it is. """
-        known = self.members.get(symbol.name)
-        if not known or symbol.type and not known.type:
-            self.members[symbol.name] = symbol
+        add_symbol(self.members, symbol)

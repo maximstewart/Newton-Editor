@@ -3,6 +3,7 @@
 # Lib imports
 
 # Application imports
+from ..harness.requirements import RIPGREP, TREE_SITTER
 from ..lsp.case import LspCase
 from .case import CommandModeMixin
 
@@ -13,9 +14,12 @@ COMMANDS: set[str] = { "definition", "references", "implementations" }
 
 
 class LspCommands(CommandModeMixin, LspCase):
-    """ Commands that the LSP manager adds. """
+    """ Commands that the symbols completer adds, and that language servers answer. """
 
-    plugins = ["lsp_manager", "python_lsp_client", "command_mode"]
+    plugins  = [
+        "lsp_manager", "python_lsp_client", "tree_sitter", "symbols_completer", "command_mode"
+    ]
+    requires = [TREE_SITTER, RIPGREP]
 
     def setUp(self):
         super(LspCommands, self).setUp()
@@ -30,6 +34,10 @@ class LspCommands(CommandModeMixin, LspCase):
             }
         }
         self.app.open(self.path)
+
+    @property
+    def locations(self):
+        return self.app.get_plugin("symbols_completer").requests.opener.dialog
 
     def get_names(self) -> set[str]:
         return { command.name for command in self.mode.registry.get_all() }
@@ -46,9 +54,9 @@ class LspCommands(CommandModeMixin, LspCase):
         self.assertTrue( COMMANDS <= self.get_names() )
         others = self.get_names() - COMMANDS
 
-        self.app.unload_plugin("lsp_manager")
+        self.app.unload_plugin("symbols_completer")
         self.assertEqual(self.get_names(), others)
-        self.app.load_plugin("lsp_manager")
+        self.app.load_plugin("symbols_completer")
         self.assertEqual(self.get_names(), others | COMMANDS)
 
         self.app.unload_plugin("command_mode")
@@ -56,8 +64,9 @@ class LspCommands(CommandModeMixin, LspCase):
         self.assertEqual(self.get_names(), others | COMMANDS)
 
     def test_without_a_client(self):
+        self.app.open( self.write("a.cpp", "int x;\n") )
         self.toggle()
-        self.assert_error("references", "No language client is ready for: python")
+        self.assert_error("references", "No language client is running for 'c++src'")
         self.assertEqual(self.state, "COMMAND")
 
     def test_references_and_implementations(self):
@@ -74,12 +83,12 @@ class LspCommands(CommandModeMixin, LspCase):
         ]:
             if not self.mode.view: self.toggle()
             self.run_command(command)
-            self.app.wait_for(self.manager.locations.get_visible, "the list")
+            self.app.wait_for(self.locations.get_visible, "the list")
 
             self.assertIn(method, self.server.get_methods("python"))
-            self.assertEqual(len(self.manager.locations.store), 2)
+            self.assertEqual(len(self.locations.store), 2)
             self.assertEqual(self.state, "INSERT")
-            self.manager.locations.hide()
+            self.locations.hide()
 
     def test_definition(self):
         self.server.answers["textDocument/definition"] = [ self.target ]

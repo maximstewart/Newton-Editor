@@ -9,11 +9,11 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 
 from .client_launcher import ClientLauncher
 from .diagnostics import Diagnostics
-from .dto import PositionQuery
 from .events import (
-    GetLspClientEvent, GetLspSourceEvent, GetLspSymbolsEvent, RegisterLspClientEvent,
-    RunLspCommandEvent, UnregisterLspClientEvent
+    FindLspPlacesEvent, FindLspSymbolsEvent, GetLspClientEvent, GetLspSourceEvent,
+    GetLspSymbolsEvent, RegisterLspClientEvent, RunLspCommandEvent, UnregisterLspClientEvent
 )
+from .finders import Finder, PlaceFinder, SymbolFinder
 from .fixes import Fixes
 from .log import Log
 from .lsp.dto.code.lsp.lsp_message_structs import \
@@ -22,8 +22,7 @@ from .response_handlers import ResponseRegistry
 from .server_commands import ServerCommands
 from .server_requests import ServerRequests
 from .session import Session, SessionManager
-from .symbols import Symbols
-from .ui import Dialog, LocationsDialog
+from .ui import Dialog
 
 
 
@@ -54,19 +53,17 @@ class LSPManager(ControllerBase):
         self.response_cache             = provider.response_cache
         self.log: Log                   = Log()
         self.dialog: Dialog             = Dialog()
-        self.locations: LocationsDialog = LocationsDialog()
         self.sessions: SessionManager   = SessionManager()
         self.launcher: ClientLauncher   = ClientLauncher(
             self.sessions, self.dialog.tabs, self.log
         )
         self.diagnostics: Diagnostics   = Diagnostics()
         self.fixes: Fixes               = Fixes(self.log)
-        self.symbols: Symbols           = Symbols(self.log)
+        self.places: PlaceFinder        = PlaceFinder()
+        self.symbols: SymbolFinder      = SymbolFinder()
         self.commands: ServerCommands   = ServerCommands()
         self.requests: ServerRequests   = ServerRequests(self.fixes)
-        self.registry: ResponseRegistry = ResponseRegistry(
-            provider, self.locations, self.diagnostics
-        )
+        self.registry: ResponseRegistry = ResponseRegistry(provider, self.diagnostics)
 
         self._active_buffer             = None
 
@@ -81,8 +78,6 @@ class LSPManager(ControllerBase):
         self.diagnostics.set_event_hub(self.emit)
         self.fixes.set_event_hub(self.emit)
         self.commands.set_callback(self.registry.get_handler)
-        self.symbols.set_event_hub(self.emit)
-        self.symbols.set_callbacks(self._get_active, self._goto)
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
         if isinstance(event, RegisterLspClientEvent):
@@ -94,6 +89,10 @@ class LSPManager(ControllerBase):
             self.registry.unregister_handler(event.lang_id)
             self.sessions.unregister_client(event.lang_id)
             self.launcher.unregister(event.lang_id)
+        elif isinstance(event, FindLspPlacesEvent):
+            self._find(self.places, event)
+        elif isinstance(event, FindLspSymbolsEvent):
+            self._find(self.symbols, event)
         elif isinstance(event, GetLspClientEvent):
             session        = self.sessions.get(event.lang_id)
             event.response = session.config if session and session.is_ready() else None
@@ -191,17 +190,26 @@ class LSPManager(ControllerBase):
         file = self._get_active_file()
         return file.buffer if file else None
 
-    def _get_active(self) -> tuple:
-        file = self._get_active_file()
-        return file, self.sessions.get(file.ftype) if file else None
+    def _find(self, finder: Finder, event: FindLspPlacesEvent | FindLspSymbolsEvent):
+        session = self.sessions.get(event.file.ftype)
+        if not session or not session.is_ready(): return
 
-    def _goto(self, session: Session, location: dict):
-        # Note: Goes through the handler as languages can have special uris (Java).
-        handler = self.registry.get_handler(session.lang_id)
-        handler._handle_definition([ location ], session.client)
+        def open_location(location: dict):
+            # Note: Languages can have special uris (Java), which their handler knows.
+            handler = self.registry.get_handler(session.lang_id)
+            handler._handle_definition([ location ], session.client)
+
+        event.open = open_location
+        finder.find(session, event)
+
+    def _get_finder(self, method: str) -> Finder:
+        """ Returns None if it isn't for finding something. """
+        for finder in [self.places, self.symbols]:
+            if method in finder.methods: return finder
 
     def _on_closed(self, session: Session):
         self.diagnostics.clear(session.lang_id)
+        self.places.handle_closed(session)
         self.symbols.handle_closed(session)
         self.commands.handle_closed(session)
         self.response_cache.clear()
@@ -221,11 +229,10 @@ class LSPManager(ControllerBase):
             self.fixes.handle_error(session, method, message_id, reason)
             return
 
-        if self.symbols.handles(method):
-            self.symbols.handle_error(session, method, message_id, reason)
-            return
-
         self.log.error(session.lang_id, f"'{method}' failed: {reason}")
+
+        finder = self._get_finder(method)
+        if finder: finder.handle_error(session, message_id, reason)
 
     def _on_server_log(self, session: Session, params: dict):
         level = LOG_LEVELS.get( params.get("type") )
@@ -265,8 +272,9 @@ class LSPManager(ControllerBase):
             self.fixes.handle_response(session, method, response)
             return
 
-        if self.symbols.handles(method):
-            self.symbols.handle_response(session, response)
+        finder = self._get_finder(method)
+        if finder:
+            finder.handle_response(session, response)
             return
 
         handler.handle(method, response.result, session.client)
@@ -284,29 +292,14 @@ class LSPManager(ControllerBase):
         for file in event.response or []:
             session.documents.open(file)
 
-    def request(self, query: PositionQuery):
-        lang_id = query.file.ftype
-        session = self.sessions.get(lang_id)
-        if not session or not session.is_ready():
-            logger.debug(f"No ready LSP client for '{lang_id}', skipping '{query.method}'...")
-            return
-
-        if query.feature and not session.supports(query.feature):
-            self.log.warning(
-                lang_id, f"The server doesn't support finding {query.feature.name}"
-            )
-            return
-
-        session.documents.request(query)
-
     def map_parent(self, parent):
         self.dialog.map_parent(parent)
-        self.locations.map_parent(parent)
 
     def tear_down(self):
+        for finder in [self.places, self.symbols]: finder.close()
+
         self.sessions.close_all()
         self.diagnostics.clear_all()
 
-        for dialog in [self.dialog, self.locations]:
-            dialog.unmap_parent()
-            dialog.destroy()
+        self.dialog.unmap_parent()
+        self.dialog.destroy()

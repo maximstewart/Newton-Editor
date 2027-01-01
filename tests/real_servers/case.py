@@ -28,7 +28,7 @@ class ServerCase(PartagazMixin, LspCase):
         self.assertEqual( self.get_state(language), "Ready", self.get_log() )
 
     def find(self, command: str, text: str, offset: int = 0):
-        """ Runs a command, such as 'lsp_definition', at the text. """
+        """ Runs a command, such as 'goto_definition', at the text. """
         buffer = self.app.buffer
         buffer.place_cursor( buffer.get_iter_at_offset( self.app.text.index(text) + offset ) )
         self.app.view.command.exec(command)

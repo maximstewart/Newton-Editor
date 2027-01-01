@@ -1,10 +1,12 @@
 # Python imports
+from unittest import mock
 
 # Lib imports
 from gi.repository import Gdk
 from gi.repository import Gtk
 
 # Application imports
+from ..harness.requirements import RIPGREP, TREE_SITTER
 from .messages import get_error, get_location
 from .partagaz_case import PartagazCase
 
@@ -12,9 +14,13 @@ from .partagaz_case import PartagazCase
 
 # Note: The name of the command, and of the method that it asks for.
 COMMANDS: dict[str, str] = {
-    "lsp_definition":     "textDocument/definition",
-    "lsp_references":     "textDocument/references",
-    "lsp_implementation": "textDocument/implementation"
+    "goto_definition":      "textDocument/definition",
+    "find_references":      "textDocument/references",
+    "find_implementations": "textDocument/implementation"
+}
+NAMES: dict[str, str]    = {
+    "goto_definition": "definitions", "find_references": "references",
+    "find_implementations": "implementations"
 }
 MISSING: str             = "/usr/nope.py"
 CLASS: str               = "jdt://contents/java.base/java.util/ArrayList.class?=x"
@@ -22,9 +28,12 @@ CLASS: str               = "jdt://contents/java.base/java.util/ArrayList.class?=
 
 
 class NavigationCase(PartagazCase):
+    plugins  = [*PartagazCase.plugins, "tree_sitter", "symbols_completer"]
+    requires = [TREE_SITTER, RIPGREP]
+
     @property
     def locations(self):
-        return self.manager.locations
+        return self.app.get_plugin("symbols_completer").requests.opener.dialog
 
     def run_command(self, name: str):
         self.app.view.command.exec(name)
@@ -39,7 +48,7 @@ class NavigationCase(PartagazCase):
 
     def find_references(self, *locations: dict):
         self.server.answers["textDocument/references"] = list(locations)
-        self.run_command("lsp_references")
+        self.run_command("find_references")
 
     def assert_place(self, path, line: int):
         self.assert_soon( lambda: (self.app.file.fpath, self.app.cursor[0]), (str(path), line) )
@@ -96,7 +105,7 @@ class Lists(NavigationCase):
 
     def test_nothing_found(self):
         self.server.answers["textDocument/references"] = None
-        self.run_command("lsp_references")
+        self.run_command("find_references")
         self.assert_logged( ("python", "Info", "No references found...") )
         self.assertFalse( self.locations.get_visible() )
 
@@ -109,8 +118,12 @@ class Lists(NavigationCase):
         self.app.errors.messages.clear()
 
     def test_unsupported(self):
+        """ By the server, and it's in a language that we can't read ourselves. """
+        indexes = self.app.get_plugin("symbols_completer").indexes
         self.server.messages.clear()
-        self.run_command("lsp_implementation")
+        with mock.patch.object(indexes, "get", return_value = None):
+            self.run_command("find_implementations")
+
         self.assert_logged(
             ("python", "Warning", "The server doesn't support finding implementations")
         )
@@ -136,7 +149,7 @@ class Java(NavigationCase):
             ( get_location(path, 2), "int b", 2 ), ( get_location(CLASS, 2), "ArrayList", 2 )
         ]:
             self.server.answers["textDocument/definition"] = [target]
-            self.run_command("lsp_definition")
+            self.run_command("goto_definition")
             self.assert_soon( lambda: (text in self.app.text, self.app.cursor[0]), (True, line) )
 
         self.assertEqual(self.app.file.fname, "ArrayList.java")
@@ -156,7 +169,7 @@ class Java(NavigationCase):
             { "targetUri": CLASS, "targetSelectionRange": target["range"] },
             get_location(path, 0)
         ]
-        self.run_command("lsp_implementation")
+        self.run_command("find_implementations")
         self.app.wait_for(self.locations.get_visible, "the list")
         self.assertEqual( self.get_rows(), [
             ("C.java:1", "class C {}"), ("/java.base/java.util/ArrayList.class:4", "")
@@ -178,7 +191,11 @@ class FailingRequests(NavigationCase):
                 self.clear_log()
                 self.server.errors[method] = get_error("broke")
                 self.run_command(command)
-                self.assert_logged( ("python", "Error", f"'{method}' failed: broke") )
+                # Note: We look for it ourselves then, and there is nothing at an 'import'.
+                self.assert_logged(
+                    ("python", "Error", f"'{method}' failed: broke"),
+                    ("python", "Info", f"No {NAMES[command]} found...")
+                )
                 self.expect_error("broke")
 
                 self.assertFalse( self.locations.get_visible() )

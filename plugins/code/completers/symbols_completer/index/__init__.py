@@ -2,6 +2,6 @@
     Symbols Completer Index Package
 """
 
-from .file_list import FileList
+from .indexes import Indexes
 from .project_index import ProjectIndex
-from .project_root import ProjectRoot
+from .text_search import TextSearch

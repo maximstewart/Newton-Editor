@@ -19,6 +19,10 @@ class SymbolsCase(NewtonCase):
     def cache(self):
         return self.app.get_plugin("symbols_completer").provider.response_cache
 
+    @property
+    def indexes(self):
+        return self.app.get_plugin("symbols_completer").indexes
+
     def open_project(self, files: dict[str, str], name: str):
         """ Opens one of its files, and waits until all are read. """
         self.write_project({ path: text.replace("^", "") for path, text in files.items() })
@@ -33,7 +37,7 @@ class SymbolsCase(NewtonCase):
         # Note: It starts with finding the files.
         self.app.wait(150)
         self.app.wait_for(
-            lambda: not any( index.is_reading() for index in self.cache._indexes.values() ),
+            lambda: not any( index.is_reading() for index in self.indexes.get_all() ),
             "the project to be read"
         )
 

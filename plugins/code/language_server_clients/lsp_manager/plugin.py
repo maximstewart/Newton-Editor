@@ -13,7 +13,7 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 from plugins.plugin_types import PluginCode
 
 from . import events as lsp_events
-from .commands import Definition, Implementation, ModeCommand, References, Toggle
+from .commands import Toggle
 from .manager import LSPManager
 from .provider import Provider, ProviderResponseCache
 
@@ -25,19 +25,11 @@ class Plugin(PluginCode):
 
         self.lsp_manager: LSPManager = None
         self.provider: Provider      = None
-        self.commands: list          = []
-        self.mode_commands: list     = []
+        self.command: Toggle         = None
 
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
-        if not self.lsp_manager: return
-
-        # Note: Telescope and command mode register these, so they only exist while
-        #       those are loaded.
-        if self._is_event(event, "RequestSearchModesEvent"):
-            self.lsp_manager.symbols.register_modes()
-        elif self._is_event(event, "RequestModeCommandsEvent"):
-            self._register_mode_commands()
+        ...
 
     def load(self):
         self.provider                = Provider()
@@ -53,41 +45,19 @@ class Plugin(PluginCode):
             return
 
         self.lsp_manager = lsp_manager
-        self.commands    = [
-            command(lsp_manager)
-            for command in [Toggle, Definition, References, Implementation]
-        ]
-
-        toggle, definition, references, implementation = self.commands
-        self.mode_commands = [
-            ModeCommand("definition", "Goes to where it's defined", definition),
-            ModeCommand("references", "Lists where it's used", references),
-            ModeCommand("implementations", "Lists its implementations", implementation)
-        ]
+        self.command     = Toggle(lsp_manager)
 
         Event_Factory.register_events( lsp_events.__dict__.items() )
 
-        self._manage_commands("register_command")
+        self._manage_command("register_command")
         self._manage_provider("register_provider")
         self._load_dialog()
-
-        if hasattr(Code_Event_Types, "RegisterSearchModeEvent"):
-            self.lsp_manager.symbols.register_modes()
-
-        if hasattr(Code_Event_Types, "RegisterModeCommandEvent"):
-            self._register_mode_commands()
 
     def unload(self):
         if not self.lsp_manager: return
 
-        if hasattr(Code_Event_Types, "UnregisterModeCommandEvent"):
-            self._unregister_mode_commands()
-
-        if hasattr(Code_Event_Types, "UnregisterSearchModeEvent"):
-            self.lsp_manager.symbols.unregister_modes()
-
         self._manage_provider("unregister_provider")
-        self._manage_commands("unregister_command")
+        self._manage_command("unregister_command")
         self._unload_dialog()
 
         self.lsp_manager.tear_down()
@@ -96,10 +66,9 @@ class Plugin(PluginCode):
 
         Event_Factory.unregister_events( lsp_events.__dict__.items() )
 
-        self.lsp_manager   = None
-        self.provider      = None
-        self.commands      = []
-        self.mode_commands = []
+        self.lsp_manager = None
+        self.provider    = None
+        self.command     = None
 
     def run(self):
         # Note: Queued as clients that load along with us might not be done yet.
@@ -112,36 +81,15 @@ class Plugin(PluginCode):
 
         return False
 
-    def _is_event(self, event: Code_Event_Types.CodeEvent, name: str) -> bool:
-        return hasattr(Code_Event_Types, name) \
-            and isinstance( event, getattr(Code_Event_Types, name) )
-
-    def _register_mode_commands(self):
-        for command in self.mode_commands:
-            event = Event_Factory.create_event(
-                "register_mode_command",
-                name    = command.name,
-                help    = command.help,
-                handler = command
-            )
-            self.emit(event)
-
-    def _unregister_mode_commands(self):
-        for command in self.mode_commands:
-            self.emit(
-                Event_Factory.create_event("unregister_mode_command", name = command.name)
-            )
-
-    def _manage_commands(self, action: str):
-        for command in self.commands:
-            event = Event_Factory.create_event(
-                action,
-                command_name = command.name,
-                command      = command,
-                binding_mode = "released",
-                binding      = command.binding
-            )
-            self.emit_to("source_views", event)
+    def _manage_command(self, action: str):
+        event = Event_Factory.create_event(
+            action,
+            command_name = self.command.name,
+            command      = self.command,
+            binding_mode = "released",
+            binding      = self.command.binding
+        )
+        self.emit_to("source_views", event)
 
     def _manage_provider(self, action: str):
         event = Event_Factory.create_event(

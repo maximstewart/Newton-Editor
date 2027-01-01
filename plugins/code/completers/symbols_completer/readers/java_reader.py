@@ -4,7 +4,7 @@ import re
 # Lib imports
 
 # Application imports
-from ..dto import ClassInfo, Scope, Symbol, CLASS, FUNCTION, VARIABLE
+from ..dto import ClassInfo, NameUse, Scope, Symbol, CLASS, FUNCTION, VARIABLE
 from .tree_reader import TreeReader
 
 
@@ -13,11 +13,18 @@ CLASSES: frozenset[str] = frozenset([
     "class_declaration", "interface_declaration", "enum_declaration", "record_declaration"
 ])
 
+# Note: What gives the name that it has a value.
+BINDINGS: frozenset[str] = frozenset([
+    "variable_declarator", "formal_parameter", "enhanced_for_statement", "catch_formal_parameter",
+    "resource", "instanceof_expression"
+])
+
 
 
 class JavaReader(TreeReader):
     extension: str                = ".java"
     language: str                 = "java"
+    name_types: tuple[str, ...]   = ("identifier", "type_identifier")
     naming_words: tuple[str, ...] = ("class", "interface", "enum", "record", "import", "package")
     keywords: frozenset[str]      = frozenset(
         "abstract assert boolean break byte case catch char class const continue default do "
@@ -55,14 +62,17 @@ class JavaReader(TreeReader):
             end   = node.end_point[0],
             path  = self._file.path
         )
+        info.line, info.column = self._get_position( node.child_by_field_name("name") )
         self._file.classes.append(info)
-        ( owner or self._file ).add( Symbol(name, CLASS, name, name) )
+        ( owner or self._file ).add( Symbol(name, CLASS, name, name, info.line, info.column) )
 
         if node.type == "record_declaration":
             for parameter in self._get_parameters(node):
                 part = self._get_field(parameter, "name")
+                kind = get_type( self._get_field(parameter, "type") )
                 info.add( Symbol(
-                    part, FUNCTION, f"{part}()", get_type( self._get_field(parameter, "type") )
+                    part, FUNCTION, f"{part}()", kind,
+                    *self._get_position( parameter.child_by_field_name("name") )
                 ) )
 
         body = node.child_by_field_name("body")
@@ -88,14 +98,17 @@ class JavaReader(TreeReader):
                     self._read_method(child, owner)
                 case "enum_constant":
                     name = self._get_field(child, "name")
-                    owner.add( Symbol(name, VARIABLE, name, owner.name) )
+                    place = self._get_position( child.child_by_field_name("name") )
+                    owner.add( Symbol(name, VARIABLE, name, owner.name, *place) )
                 case "enum_body_declarations" | "ERROR":
                     self._read_body(child, owner)
                 case kind if kind in CLASSES:
                     self._read_class(child, owner)
 
     def _read_method(self, node, owner: ClassInfo):
-        scope = Scope( node.start_point[0], node.end_point[0] )
+        # Note: The method itself starts with its annotations, which can be lines above.
+        start = ( node.child_by_field_name("name") or node ).start_point[0]
+        scope = Scope( start, node.end_point[0] )
         self._file.scopes.append(scope)
 
         for parameter in self._get_parameters(node):
@@ -104,12 +117,15 @@ class JavaReader(TreeReader):
 
         # Note: Constructors are only used through the name of the class.
         if node.type == "method_declaration":
-            name = self._get_field(node, "name")
+            name         = self._get_field(node, "name")
+            line, column = self._get_position( node.child_by_field_name("name") )
             owner.add( Symbol(
-                name  = name,
-                kind  = FUNCTION,
-                label = self._get_label( name, self._get_field(node, "parameters") ),
-                type  = get_type( self._get_field(node, "type") )
+                name   = name,
+                kind   = FUNCTION,
+                label  = self._get_label( name, self._get_field(node, "parameters") ),
+                type   = get_type( self._get_field(node, "type") ),
+                line   = line,
+                column = column
             ) )
 
         body = node.child_by_field_name("body")
@@ -149,7 +165,17 @@ class JavaReader(TreeReader):
                 is_new = value and value.type == "object_creation_expression"
                 own    = get_type( self._get_field(value, "type") ) if is_new else ""
 
-            add( Symbol(name, VARIABLE, name, own) )
+            place = self._get_position( child.child_by_field_name("name") )
+            add( Symbol(name, VARIABLE, name, own, *place) )
+
+    def _describe(self, use: NameUse, node):
+        parent        = node.parent
+        is_named      = parent.child_by_field_name("name") == node
+        use.is_naming = is_named and ( parent.type in CLASSES or parent.type == "method_declaration" )
+        # Note: Lambdas can have one without parentheses.
+        use.is_bound  = is_named and parent.type in BINDINGS \
+            or parent.type == "inferred_parameters" \
+            or parent.type == "lambda_expression" and parent.child_by_field_name("parameters") == node
 
 
 

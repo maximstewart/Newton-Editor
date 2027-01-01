@@ -174,7 +174,14 @@ class Waiting(CompletionCase):
         self.assert_logged()
 
     def test_cancelling_only_completion(self):
-        self.app.view.command.exec("lsp_definition")
+        # Note: Newton's own modules can only be imported once it runs.
+        from libs.event_factory import Event_Factory
+
+        event = Event_Factory.create_event(
+            "find_lsp_places",
+            kind = "definition", file = self.app.file, on_done = lambda *result: None
+        )
+        self.manager.emit_to("lsp_manager", event)
         self.insert("v")
         self.assert_requests( (1, 1) )
         self.assertNotIn( CANCEL, self.server.get_methods() )

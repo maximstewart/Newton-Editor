@@ -24,7 +24,7 @@ print(valu)
 
 
 class Python(ServerCase):
-    plugins  = ["lsp_manager", "python_lsp_client", "partagaz"]
+    plugins  = ["lsp_manager", "python_lsp_client", "partagaz", "tree_sitter", "symbols_completer"]
     requires = [PODMAN, NEWTON_LSP]
 
     def test_code(self):
@@ -37,11 +37,12 @@ class Python(ServerCase):
             lambda: any( "valu" in text for text in self.get_findings() ), "its findings", 30
         )
 
-        self.find("lsp_definition", 'helper("a")', 2)
+        self.find("goto_definition", 'helper("a")', 2)
         self.wait_for_cursor(library, 1)
 
-        self.find("lsp_references", "helper", 2)
-        self.app.wait_for(self.manager.locations.get_visible, "the list", 20)
-        places = [ row[0] for row in self.manager.locations.store ]
+        locations = self.app.get_plugin("symbols_completer").requests.opener.dialog
+        self.find("find_references", "helper", 2)
+        self.app.wait_for(locations.get_visible, "the list", 20)
+        places = [ row[0] for row in locations.store ]
         self.assertEqual( places, ["main.py:5", "main.py:6"] )
-        self.manager.locations.hide()
+        locations.hide()

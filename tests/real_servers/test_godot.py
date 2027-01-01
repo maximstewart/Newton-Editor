@@ -75,7 +75,7 @@ UNSET: list[str] = ["DISPLAY", "WAYLAND_DISPLAY", "GDK_BACKEND"]
 class Godot(LspCase, DebuggerCase):
     """ With an editor of their own, that has no window. """
 
-    plugins  = ["lsp_manager", "godot_lsp_client", "godot_debugger", "debugger"]
+    plugins  = ["lsp_manager", "godot_lsp_client", "godot_debugger", "debugger", "symbols_completer"]
     requires = [GODOT]
 
     def setUp(self):
@@ -181,5 +181,5 @@ class Godot(LspCase, DebuggerCase):
 
         buffer = self.app.buffer
         buffer.place_cursor( buffer.get_iter_at_offset( self.app.text.index("add(items)") + 1 ) )
-        self.app.view.command.exec("lsp_definition")
+        self.app.view.command.exec("goto_definition")
         self.assert_soon( lambda: self.app.cursor[0], self.find_line("func add") )

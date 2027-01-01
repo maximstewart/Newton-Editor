@@ -28,8 +28,8 @@ class Index(SymbolsCase):
 
     def refresh(self):
         """ As when coming back to the editor a while later. """
-        for index in self.cache._indexes.values(): index._refreshed_at = None
-        self.cache.prepare(self.app.file)
+        for index in self.indexes.get_all(): index._refreshed_at = None
+        self.indexes.prepare(self.app.file)
         self.wait_until_read()
 
     def assert_after(self, *names: str):
@@ -52,7 +52,7 @@ class Index(SymbolsCase):
         self.assert_after("f", "three")
 
     def test_only_changed_files_are_read(self):
-        index = list( self.cache._indexes.values() )[-1]
+        index = self.indexes.get_all()[-1]
         with mock.patch.object(index, "_read", wraps = index._read) as read:
             self.refresh()
             self.assertEqual(read.call_count, 0)
@@ -86,7 +86,7 @@ class Index(SymbolsCase):
 
     def test_folders_that_are_not_projects(self):
         folder = self.folder / "plain"
-        with mock.patch( f"{type(self.cache._root).__module__}.MARKERS", () ):
+        with mock.patch( f"{type(self.indexes._root).__module__}.MARKERS", () ):
             for name in ["a.py", "near/b.py", "near/far/c.py"]:
                 self.write(f"plain/{name}", f"found_{name[-4]} = 1\n")
 
@@ -101,7 +101,7 @@ class Index(SymbolsCase):
         self.assert_at("Ma^\n")
 
     def test_unloading(self):
-        index = list( self.cache._indexes.values() )[-1]
+        index = self.indexes.get_all()[-1]
         self.write("more.py", "a = 1\n")
         index._refreshed_at = None
         index.refresh()

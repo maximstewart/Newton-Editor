@@ -4,7 +4,7 @@ import re
 # Lib imports
 
 # Application imports
-from ..dto import FileSymbols
+from ..dto import FileSymbols, NameUse
 
 
 
@@ -29,9 +29,15 @@ class Reader:
     super_names: tuple[str, ...]   = ()
     # Note: Members can be used without naming the object.
     has_implicit_self: bool        = False
+    # Note: What a file uses of others has to be imported.
+    needs_imports: bool            = False
 
     def read(self, path: str, text: str) -> FileSymbols:
         """ Raises ReaderException if it can't read any. """
+        raise NotImplementedError
+
+    def find_names(self, text: str, name: str) -> list[NameUse]:
+        """ Where it's used or defined, but not in comments and strings. """
         raise NotImplementedError
 
     def _get_label(self, name: str, parameters: str) -> str:

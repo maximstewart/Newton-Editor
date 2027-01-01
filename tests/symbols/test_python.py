@@ -147,8 +147,8 @@ class Members(SymbolsCase):
         """ That a class in another file is based on. """
         self.write("app/child.py", "from .main import Mine\nclass Child(Mine):\n    c = 1\n")
         self.write("app/main.py", "class Mine:\n    old = 1\n")
-        for index in self.cache._indexes.values(): index._refreshed_at = None
-        self.cache.prepare(self.app.file)
+        for index in self.indexes.get_all(): index._refreshed_at = None
+        self.indexes.prepare(self.app.file)
         self.wait_until_read()
         self.assert_at("class Mine:\n    new = 1\nChild.^\n", "c", "new")
 
@@ -212,7 +212,7 @@ class Names(SymbolsCase):
         """ Without an import it can only be guessed. """
         for folder in ["a", "app/deep", "z"]: self.write(f"{folder}/twin.py", f"class Twin:\n    {folder[-1]} = 1\n")
         self.app.wait(2100)
-        self.cache.prepare(self.app.file)
+        self.indexes.prepare(self.app.file)
         self.wait_until_read()
         self.assert_at("Twin.^\n", "p")
 
@@ -226,7 +226,7 @@ class Names(SymbolsCase):
     def test_limit(self):
         self.write( "app/lots.py", "".join(f"lots_{i:03} = 1\n" for i in range(80)) )
         self.app.wait(2100)
-        self.cache.prepare(self.app.file)
+        self.indexes.prepare(self.app.file)
         self.wait_until_read()
         self.set_marked("lo^\n")
         names = self.get_names()

@@ -4,6 +4,8 @@
 
 from .lsp_event import LspEvent
 
+from .find_lsp_places_event import FindLspPlacesEvent
+from .find_lsp_symbols_event import FindLspSymbolsEvent
 from .get_lsp_client_event import GetLspClientEvent
 from .get_lsp_source_event import GetLspSourceEvent
 from .get_lsp_symbols_event import GetLspSymbolsEvent

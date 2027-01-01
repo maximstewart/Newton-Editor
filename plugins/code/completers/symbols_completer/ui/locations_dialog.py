@@ -100,7 +100,10 @@ class LocationsDialog(Gtk.Dialog, OverlayMixin):
         for label, preview, location in rows:
             self.store.append([ label, preview ])
 
-        self.title_lbl.set_text(f"{title} ({len(rows)})")
+        unsure = len([ item for item in self._locations if item.get("is_unsure") ])
+        count  = f"{len(rows)}, {unsure} unsure" if unsure else len(rows)
+
+        self.title_lbl.set_text(f"{title} ({count})")
         self.show()
 
         self.tree_view.set_cursor( Gtk.TreePath.new_first() )

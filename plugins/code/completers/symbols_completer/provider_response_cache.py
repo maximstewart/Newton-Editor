@@ -13,9 +13,9 @@ from libs.event_factory import Code_Event_Types
 from core.widgets.code.completion_providers.provider_response_cache_base import ProviderResponseCacheBase
 
 from .dto import ClassInfo, FileSymbols, Spot, Symbol
-from .index import FileList, ProjectIndex, ProjectRoot
+from .index import Indexes, ProjectIndex
 from .matching import get_matches
-from .readers import READERS, ReaderException
+from .readers import ReaderException
 from .resolver import Resolver, get_chain
 from .word import get_spot
 
@@ -32,29 +32,22 @@ PLACEHOLDER: str         = "x"
 
 
 class ProviderResponseCache(ProviderResponseCacheBase):
-    """ Has an index for each project that files are open of, and what's listed at the cursor. """
+    """ What's listed at the cursor. """
 
-    def __init__(self):
+    def __init__(self, indexes: Indexes):
         super(ProviderResponseCache, self).__init__()
 
-        self._root: ProjectRoot                            = ProjectRoot()
-        self._indexes: dict[tuple[str, str], ProjectIndex] = {}
-        self._problems: set[str]                           = set()
-        self._get_file: callable                           = None
+        self._indexes: Indexes         = indexes
+        self._get_file: callable       = None
 
         # Note: Both are for one word, and stay the same while it's typed.
-        self._spot: Spot                                   = None
-        self._groups: list[list[dict]]                     = []
+        self._spot: Spot               = None
+        self._groups: list[list[dict]] = []
 
 
     def set_file_callback(self, get_file: callable):
         """ Tells which file a buffer is of. """
         self._get_file = get_file
-
-    def prepare(self, file):
-        """ Has the file's project read, if it isn't yet, or what changed in it. """
-        index = self._get_index(file)
-        if index: index.refresh()
 
     def handle_change(self, buffer):
         """ Something was edited, so the list is outdated unless it was only its own word. """
@@ -63,19 +56,14 @@ class ProviderResponseCache(ProviderResponseCacheBase):
         spot = get_spot( buffer.get_iter_at_mark( buffer.get_insert() ) )
         if not spot.is_same_word(self._spot): self._spot = None
 
-    def close(self):
-        for index in self._indexes.values(): index.close()
-        self._indexes.clear()
-
     def process_file_load(self, event: Code_Event_Types.AddedNewFileEvent):
-        self.prepare(event.file)
+        self._indexes.prepare(event.file)
 
     def process_file_close(self, event: Code_Event_Types.RemovedFileEvent):
         self._spot = None
 
     def process_file_save(self, event: Code_Event_Types.SavedFileEvent):
-        index = self._get_index(event.file)
-        if index: index.read_again(event.file.fpath)
+        self._indexes.read_again(event.file)
 
     def process_file_text_inserted(self, event: Code_Event_Types.TextInsertedEvent):
         ...
@@ -90,7 +78,7 @@ class ProviderResponseCache(ProviderResponseCacheBase):
         itr   = self.get_iter_correctly(context)
         spot  = get_spot(itr)
         file  = self._get_file(spot.buffer)
-        index = self._get_index(file)
+        index = self._indexes.get(file)
         if not index: return []
 
         chain = get_chain(spot.before)
@@ -126,34 +114,13 @@ class ProviderResponseCache(ProviderResponseCacheBase):
         words = before.split()
         return not words or not words[-1] in index.reader.naming_words
 
-    def _get_index(self, file) -> ProjectIndex:
-        if not file or file.fpath == "buffer" or not file.ftype in READERS: return None
-
-        kind             = READERS[file.ftype]
-        root, is_project = self._root.find(file.fpath)
-        key              = (root, kind.extension)
-
-        if not key in self._indexes:
-            index = ProjectIndex( root, kind(), FileList(root, is_project, kind.extension) )
-            index.set_problem_callback(self._report)
-            self._indexes[key] = index
-
-        return self._indexes[key]
-
-    def _report(self, problem: str):
-        """ Only once, as it's the same for each file. """
-        if problem in self._problems: return
-
-        self._problems.add(problem)
-        logger.warning(f"Symbols Completer: {problem}, so not all symbols are listed...")
-
     def _collect(self, file, spot: Spot, chain: list[str]) -> list[list[dict]]:
         """ Returns what's the most likely, and what the rest of the project has. """
-        index = self._get_index(file)
+        index = self._indexes.get(file)
         try:
             symbols = index.reader.read( file.fpath, self._get_text(spot) )
         except ReaderException as e:
-            self._report( str(e) )
+            self._indexes.report( str(e) )
             return [ [], [] ]
 
         resolver = Resolver(index, symbols, spot.line)

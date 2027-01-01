@@ -8,7 +8,7 @@ from functools import lru_cache
 # Lib imports
 
 # Application imports
-from ..dto import ClassInfo, Scope, Symbol, CLASS, FUNCTION, PROPERTY, VARIABLE
+from ..dto import ClassInfo, NameUse, Scope, Symbol, CLASS, FUNCTION, PROPERTY, VARIABLE
 from .tree_reader import TreeReader
 
 
@@ -19,6 +19,17 @@ BLOCKS: frozenset[str]     = frozenset([
     "else_clause", "try_statement", "except_clause", "finally_clause", "with_statement",
     "for_statement", "while_statement", "match_statement", "case_clause"
 ])
+# Note: What's between a name and where several get their values at once.
+PATTERNS: frozenset[str]   = frozenset([
+    "pattern_list", "tuple_pattern", "list_pattern", "list_splat_pattern",
+    "dictionary_splat_pattern", "as_pattern_target"
+])
+# Note: What gives a name its value, and which part of it the name is.
+BINDINGS: dict[str, str]   = {
+    "assignment": "left", "augmented_assignment": "left", "for_statement": "left",
+    "for_in_clause": "left", "named_expression": "name", "default_parameter": "name",
+    "typed_default_parameter": "name"
+}
 PROPERTIES: tuple[str, ...] = ("property", "cached_property", "functools.cached_property")
 
 
@@ -40,6 +51,7 @@ class PythonReader(TreeReader):
     keywords: frozenset[str]      = frozenset(keyword.kwlist)
     self_names: tuple[str, ...]   = ("self", "cls")
     super_names: tuple[str, ...]  = ("super()",)
+    needs_imports: bool           = True
 
     def _read_tree(self, root):
         self._read_block( root, Place() )
@@ -90,8 +102,9 @@ class PythonReader(TreeReader):
             end   = node.end_point[0],
             path  = self._file.path
         )
+        info.line, info.column = self._get_position( node.child_by_field_name("name") )
         self._file.classes.append(info)
-        self._add( Symbol(name, CLASS, name, name), place )
+        self._add( Symbol(name, CLASS, name, name, info.line, info.column), place )
 
         body = node.child_by_field_name("body")
         if body: self._read_block( body, Place(info) )
@@ -105,16 +118,19 @@ class PythonReader(TreeReader):
         is_method  = bool(place.owner) and not place.scope
         self_name  = names[0] if is_method and names else ""
 
-        text = self._get_text(parameters)
+        line, column = self._get_position( node.child_by_field_name("name") )
+        text         = self._get_text(parameters)
         if self_name in self.self_names:
             text = re.sub(rf"^\(\s*{self_name}\s*,?\s*", "(", text)
 
         self._file.scopes.append(inner)
         self._add( Symbol(
-            name  = name,
-            kind  = PROPERTY if is_property else FUNCTION,
-            label = name if is_property else self._get_label(name, text),
-            type  = get_type( self._get_field(node, "return_type") )
+            name   = name,
+            kind   = PROPERTY if is_property else FUNCTION,
+            label  = name if is_property else self._get_label(name, text),
+            type   = get_type( self._get_field(node, "return_type") ),
+            line   = line,
+            column = column
         ), place )
 
         body = node.child_by_field_name("body")
@@ -150,11 +166,12 @@ class PythonReader(TreeReader):
                     # Note: The last one counts, but not if it tells less.
                     place.scope.types[text] = kind or place.scope.types.get(text, "")
                 elif not text.startswith("__"):
-                    self._add( Symbol(text, VARIABLE, text, kind), place )
+                    self._add( Symbol(text, VARIABLE, text, kind, *self._get_position(item)), place )
             elif item.type == "attribute" and place.owner and place.self_name \
                 and self._get_field(item, "object") == place.self_name:
-                name = self._get_field(item, "attribute")
-                place.owner.add( Symbol(name, VARIABLE, name, kind) )
+                part = item.child_by_field_name("attribute")
+                name = self._get_text(part)
+                place.owner.add( Symbol(name, VARIABLE, name, kind, *self._get_position(part)) )
 
         if right and right.type == "assignment":
             self._read_assignment(right, place)
@@ -168,6 +185,8 @@ class PythonReader(TreeReader):
 
     def _read_import(self, node):
         module = self._get_field(node, "module_name")
+        if any( child.type == "wildcard_import" for child in node.named_children ):
+            self._file.wildcards.append(module)
 
         for child in node.children_by_field_name("name"):
             name  = self._get_field(child, "name") or self._get_text(child)
@@ -181,6 +200,32 @@ class PythonReader(TreeReader):
                 # Note: 'import a.b' only makes the name 'a'.
                 first                     = name.split(".")[0]
                 self._file.imports[first] = (first, "")
+
+    def _describe(self, use: NameUse, node):
+        parent = node.parent
+        if parent.type == "keyword_argument":
+            if not parent.child_by_field_name("name") == node: return
+
+            call       = parent.parent.parent
+            use.callee = self._get_field(call, "function") or "?"
+            return
+
+        use.is_global = parent.type in ("global_statement", "nonlocal_statement")
+        use.is_naming = parent.type in ("function_definition", "class_definition") \
+            and parent.child_by_field_name("name") == node
+        use.is_bound  = use.is_naming or self._is_bound(node)
+
+    def _is_bound(self, node) -> bool:
+        parent = node.parent
+        while parent.type in PATTERNS:
+            if parent.type == "as_pattern_target": return True
+            node, parent = parent, parent.parent
+
+        if parent.type in ("parameters", "lambda_parameters"): return True
+        if parent.type == "typed_parameter": return parent.named_children[0] == node
+
+        part = BINDINGS.get(parent.type)
+        return bool(part) and parent.child_by_field_name(part) == node
 
     def _add(self, symbol: Symbol, place: Place):
         """ What's defined in a function can't be used elsewhere. """

@@ -11,7 +11,7 @@ from .index import ProjectIndex
 
 
 # Note: Names with dots between, where some can be called with nothing: 'self.get_file().'
-CHAIN: re.Pattern = re.compile(r"(?:^|[^\w.)\]\"'])((?:\w+(?:\(\))?\s*\.\s*)+)$")
+CHAIN: re.Pattern = re.compile(r"(?:^|[^\w.)\]\"'$])((?:\w+(?:\(\))?\s*\.\s*)+)$")
 SUPER: re.Pattern = re.compile(r"\bsuper\s*\([^()]*\)")
 
 
@@ -45,28 +45,16 @@ class Resolver:
     def get_members(self, chain: list[str]) -> list[tuple[ClassInfo, Symbol]]:
         """ Of what the chain is, with the class that each comes from. """
         if len(chain) == 1 and chain[0] in self._index.reader.super_names:
-            return self._list( self._get_family(self._owner)[1:] ) if self._owner else []
+            return self._list( self.get_family(self._owner)[1:] ) if self._owner else []
 
         info = self._resolve(chain)
         return self.list_members(info) if info else []
 
     def list_members(self, info: ClassInfo) -> list[tuple[ClassInfo, Symbol]]:
         """ The class's own come first, then those of its bases, except if it has the same. """
-        return self._list( self._get_family(info) )
+        return self._list( self.get_family(info) )
 
-    def _list(self, family: list[ClassInfo]) -> list[tuple[ClassInfo, Symbol]]:
-        found = []
-        names = set()
-
-        for owner in family:
-            members = [ item for name, item in owner.members.items() if not name in names ]
-            members.sort( key = lambda item: (item.name.startswith("_"), item.name.casefold()) )
-            names.update(owner.members)
-            found += [ (owner, item) for item in members ]
-
-        return found
-
-    def _get_family(self, info: ClassInfo) -> list[ClassInfo]:
+    def get_family(self, info: ClassInfo) -> list[ClassInfo]:
         """ With all that it's based on, the nearest first. """
         family = []
         queue  = [info]
@@ -82,6 +70,22 @@ class Resolver:
 
         return family
 
+    def find_member_owner(self, info: ClassInfo, name: str) -> ClassInfo:
+        """ The nearest class that has it, of those that a class is based on or itself. """
+        return next( (item for item in self.get_family(info) if name in item.members), None )
+
+    def _list(self, family: list[ClassInfo]) -> list[tuple[ClassInfo, Symbol]]:
+        found = []
+        names = set()
+
+        for owner in family:
+            members = [ item for name, item in owner.members.items() if not name in names ]
+            members.sort( key = lambda item: (item.name.startswith("_"), item.name.casefold()) )
+            names.update(owner.members)
+            found += [ (owner, item) for item in members ]
+
+        return found
+
     def _get_file(self, info: ClassInfo) -> FileSymbols:
         if info.path == self._file.path: return self._file
         return self._index.get_file(info.path) or self._file
@@ -95,12 +99,12 @@ class Resolver:
             # Note: 'Player.new()' in Godot.
             if part == "new()": continue
 
-            file   = self._get_file(info)
-            symbol = next(
-                ( item for _, item in self.list_members(info) if item.name == part.removesuffix("()") ),
-                None
-            )
-            info   = self._get_symbol_class(symbol, part, file) if symbol else None
+            owner  = self.find_member_owner( info, part.removesuffix("()") )
+            if not owner: return None
+
+            file   = self._get_file(owner)
+            symbol = owner.members[ part.removesuffix("()") ]
+            info   = self._get_symbol_class(symbol, part, file)
 
         return info
 
@@ -115,8 +119,9 @@ class Resolver:
             return self._find_class( scope.types[name], self._file ) if part == name else None
 
         if reader.has_implicit_self and self._owner:
-            for _, symbol in self.list_members(self._owner):
-                if symbol.name == name: return self._get_symbol_class(symbol, part, self._file)
+            owner = self.find_member_owner(self._owner, name)
+            if owner:
+                return self._get_symbol_class( owner.members[name], part, self._get_file(owner) )
 
         symbol = self._file.symbols.get(name)
         if symbol: return self._get_symbol_class(symbol, part, self._file)
@@ -125,7 +130,7 @@ class Resolver:
 
     def _get_base(self) -> ClassInfo:
         if not self._owner: return None
-        return next( iter( self._get_family(self._owner)[1:] ), None )
+        return next( iter( self.get_family(self._owner)[1:] ), None )
 
     def _get_symbol_class(self, symbol: Symbol, part: str, file: FileSymbols) -> ClassInfo:
         if symbol.kind == FUNCTION and not part.endswith("()"): return None

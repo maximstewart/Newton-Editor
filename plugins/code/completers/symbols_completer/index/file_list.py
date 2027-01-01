@@ -33,6 +33,9 @@ class FileList:
         self._command.append(root)
 
 
+    def is_searching(self) -> bool:
+        return self._is_searching
+
     def search(self, on_done: callable):
         """ Passes on when each file was changed, by its path. It's None if rg is missing. """
         if self._is_searching: return

@@ -8,6 +8,7 @@ from gi.repository import GObject
 from gi.repository import GtkSource
 
 # Application imports
+from .index import Indexes
 from .provider_response_cache import ProviderResponseCache
 
 
@@ -21,10 +22,10 @@ class Provider(GObject.GObject, GtkSource.CompletionProvider):
     # Note: The LSP manager then also shows us with its own answers.
     is_shown_with_lsp: bool = True
 
-    def __init__(self):
+    def __init__(self, indexes: Indexes):
         super(Provider, self).__init__()
 
-        self.response_cache: ProviderResponseCache = ProviderResponseCache()
+        self.response_cache: ProviderResponseCache = ProviderResponseCache(indexes)
 
 
     def get_names(self, context) -> set[str]:

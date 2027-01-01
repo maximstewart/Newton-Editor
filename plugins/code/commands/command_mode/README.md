@@ -29,7 +29,7 @@ above the line, until you leave.
 | `:w`, `:wa` | Saves the file, or all of them |
 | `:q`, `:wq` | Closes the file, or saves it first. `:q!` drops unsaved changes |
 | `:bn`, `:bp` | Next or previous open file |
-| `:definition`, `:references`, `:implementations` | From `lsp_manager`, once its client is ready |
+| `:definition`, `:references`, `:implementations` | From `symbols_completer`. A language server answers if one runs |
 | `:transparency 80` | Sets the background, from `0` for see-through to `100` for solid. `:transparency` alone shows the current one |
 | `:help` | Lists the commands |
 
@@ -119,4 +119,4 @@ class Hello:
 - See [`ModeRequest`](dto/mode_request.py) for what a command gets.
 - Register on `RequestModeCommandsEvent` too, for when this plugin is loaded later than
   yours, and send `unregister_mode_command` with the name on unloading.
-- `lsp_manager/plugin.py` is an example.
+- `symbols_completer/plugin.py` is an example.

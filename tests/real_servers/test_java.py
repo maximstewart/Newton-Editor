@@ -80,7 +80,8 @@ class Java(ServerCase, DebuggerCase):
     """ The first start of jdtls takes a while. """
 
     plugins  = [
-        "lsp_manager", "java_lsp_client", "partagaz", "java_debugger", "debugger"
+        "lsp_manager", "java_lsp_client", "partagaz", "java_debugger", "debugger",
+        "tree_sitter", "symbols_completer"
     ]
     requires = [PODMAN, NEWTON_LSP, JAVA_JARS]
 
@@ -96,7 +97,7 @@ class Java(ServerCase, DebuggerCase):
 
     def open_library(self):
         """ It's in no file, so the server is asked for the code. """
-        self.find("lsp_definition", "ArrayList<>", 2)
+        self.find("goto_definition", "ArrayList<>", 2)
         self.app.wait_for(lambda: "public class ArrayList" in self.app.text, "its source", 30)
         self.app.wait(300)
 
@@ -118,7 +119,7 @@ class Java(ServerCase, DebuggerCase):
             lambda: any( "nope" in text for text in self.get_findings() ), "its findings", 60
         )
 
-        self.find("lsp_definition", "add(i, 10)")
+        self.find("goto_definition", "add(i, 10)")
         self.wait_for_cursor( path, self.find_line("static int add") )
 
         self.open_library()

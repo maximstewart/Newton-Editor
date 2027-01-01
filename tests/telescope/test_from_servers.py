@@ -1,8 +1,10 @@
 # Python imports
+from unittest import mock
 
 # Lib imports
 
 # Application imports
+from ..harness.requirements import RIPGREP, TREE_SITTER
 from ..lsp.messages import (
     ERROR, WARNING, get_diagnostic, get_error, get_location, get_range
 )
@@ -20,7 +22,11 @@ CLASS: str   = "jdt://contents/a.class"
 class FromServers(TelescopeMixin, PartagazCase):
     """ What Telescope lists with the help of language servers. """
 
-    plugins      = ["lsp_manager", "python_lsp_client", "java_lsp_client", "partagaz", "telescope"]
+    plugins      = [
+        "lsp_manager", "python_lsp_client", "java_lsp_client", "partagaz", "telescope", "tree_sitter",
+        "symbols_completer"
+    ]
+    requires     = [TREE_SITTER, RIPGREP]
     capabilities = { "documentSymbolProvider": True, "workspaceSymbolProvider": { "x": 1 } }
 
     def setUp(self):
@@ -32,6 +38,14 @@ class FromServers(TelescopeMixin, PartagazCase):
 
 
 class Symbols(FromServers):
+    def show_unreadable(self, status: str):
+        """ As with languages that we can't read ourselves. """
+        indexes = self.app.get_plugin("symbols_completer").indexes
+        with mock.patch.object(indexes, "get", return_value = None):
+            self.show("symbols")
+            self.assert_status(status)
+
+
     def test_tree(self):
         self.server.answers[SYMBOLS] = [
             {
@@ -78,13 +92,11 @@ class Symbols(FromServers):
     def test_no_client(self):
         self.tabs.get_page("python").stop_bttn.clicked()
         self.wait_for_state("python", "Stopped")
-        self.show("symbols")
-        self.assert_status("No language client is running for 'python'")
+        self.show_unreadable("No language client is running for 'python'")
 
     def test_unsupported(self):
         self.manager.sessions.get("python").capabilities = {}
-        self.show("symbols")
-        self.assert_status("The 'python' language server doesn't support this")
+        self.show_unreadable("The 'python' language server doesn't support this")
 
 
 
@@ -143,6 +155,19 @@ class ProjectSymbols(FromServers):
         self.assert_status("The server failed: boom")
         self.expect_error("boom")
 
+    def test_we_answer_if_the_server_can_not(self):
+        self.app.open( self.write("loader.py", "class Loader: ...\n") )
+        self.app.wait(300)
+        rows = [ ( "Loader", "Class, loader.py:1" ) ]
+        self.show("project_symbols", "load")
+        self.assert_soon(self.get_rows, rows)
+        self.hide()
+
+        self.server.errors[PROJECT] = get_error("boom")
+        self.show("project_symbols", "load")
+        self.assert_soon(self.get_rows, rows)
+        self.expect_error("boom")
+
     def test_server_stops_meanwhile(self):
         self.server.muted.add(PROJECT)
         self.show("project_symbols", "fox")
@@ -177,11 +202,14 @@ class Diagnostics(FromServers):
         names = { "symbols", "project_symbols", "diagnostics" }
         self.assertEqual(set(self.telescope._modes), names)
 
-        for name in ["partagaz", "lsp_manager"]: self.app.unload_plugin(name)
+        # Note: The symbols can also be searched without a server.
+        self.app.unload_plugin("lsp_manager")
+        self.assertEqual(set(self.telescope._modes), names)
+        for name in ["partagaz", "symbols_completer"]: self.app.unload_plugin(name)
         self.assertEqual( set(self.telescope._modes), set() )
-        for name in ["lsp_manager", "partagaz"]: self.app.load_plugin(name)
+        for name in ["symbols_completer", "lsp_manager", "partagaz"]: self.app.load_plugin(name)
         self.assertEqual(set(self.telescope._modes), names)
 
-        for name in ["telescope", "partagaz", "lsp_manager"]: self.app.unload_plugin(name)
+        for name in ["telescope", "partagaz", "symbols_completer"]: self.app.unload_plugin(name)
         for name in self.plugins: self.app.load_plugin(name)
         self.assertEqual(set(self.telescope._modes), names)
