@@ -1,6 +1,7 @@
 # Python imports
 import os
 import logging
+from logging.handlers import RotatingFileHandler
 
 # Lib imports
 
@@ -53,7 +54,7 @@ class Logger(Singleton):
             if not os.path.exists(folder):
                 os.mkdir(folder)
 
-            fh = logging.FileHandler(file)
+            fh = RotatingFileHandler(file, maxBytes = 5 * 1024 * 1024, backupCount = 4)
             fh.setLevel(level=self.fh_log_lvl)
             fh.setFormatter(fFormatter)
             log.addHandler(fh)
