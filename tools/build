@@ -1,0 +1,56 @@
+#!/bin/bash
+
+# . CONFIG.sh
+
+# set -o xtrace       ## To debug scripts
+# set -o errexit      ## To exit on error
+# set -o errunset     ## To exit if a variable is referenced but not set
+
+set -e
+
+
+ROOT="$(dirname "$(dirname "$(readlink -f "$0")")")"
+BUILD="${ROOT}/build"
+STAGE="${BUILD}/newton"
+ZIP="${BUILD}/newton.zip"
+TARGET="/opt/newton.zip"
+
+
+function compile() {
+    rm -rf "${STAGE}" "${ZIP}"
+    mkdir -p "${BUILD}"
+    cp -r "${ROOT}/src" "${STAGE}"
+    find "${STAGE}" -name "__pycache__" -prune -exec rm -rf {} +
+
+    # Note: Zips only find .pyc files that are next to their source (-b).
+    python -m compileall -q -b -j 0 --invalidation-mode unchecked-hash \
+                         -s "${STAGE}" -p "${TARGET}" "${STAGE}"
+}
+
+function pack() {
+    cd "${STAGE}"
+    python -m zipfile -c "${ZIP}" *
+    echo "Built: ${ZIP} ($(du -h "${ZIP}" | cut -f 1))"
+}
+
+function install_zip() {
+    read -r -p "Move it to ${TARGET}? [y/N] " answer || echo
+    [[ "${answer,,}" =~ ^(y|yes)$ ]] || { echo "Left it in the build folder."; return; }
+
+    # Note: Writes into an existing file, as /opt itself belongs to root.
+    if [ -w "${TARGET}" ] || [ ! -e "${TARGET}" -a -w "$(dirname "${TARGET}")" ]; then
+        cp "${ZIP}" "${TARGET}"
+    else
+        sudo cp "${ZIP}" "${TARGET}"
+    fi
+
+    rm "${ZIP}"
+    echo "Moved. Restart Newton to use it."
+}
+
+function main() {
+    compile
+    pack
+    install_zip
+}
+main $@;

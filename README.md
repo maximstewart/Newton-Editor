@@ -4,6 +4,10 @@ A Python + Gtk 3 based quasi-IDE.
 ### Note
 [TODO](TODO.md)
 
+### Building
+`tools/build` compiles `src`, zips it to `build/newton.zip`, and asks if it should be moved to
+`/opt/newton.zip`.
+
 ### Testing
 Starts Newton on a hidden display, with isolated settings and tests it.
 

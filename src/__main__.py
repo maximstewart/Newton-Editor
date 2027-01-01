@@ -5,9 +5,6 @@ import argparse
 import faulthandler
 import traceback
 
-import tracemalloc
-tracemalloc.start()
-
 # Lib imports
 from setproctitle import setproctitle
 
@@ -22,6 +19,10 @@ def main():
     settings_manager.set_start_load_time()
 
     if args.debug == "true":
+        # Note: Makes everything a lot slower, so it's only for finding leaks.
+        import tracemalloc
+        tracemalloc.start()
+
         settings_manager.set_debug(True)
 
     if args.trace_debug == "true":
