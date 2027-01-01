@@ -4,6 +4,7 @@ import sys
 import time
 
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 from unittest import mock
 
 # Lib imports
@@ -12,7 +13,7 @@ from gi.repository import Gtk
 
 # Application imports
 from ..harness.cases import NewtonCase
-from .git_mixin import ALICE, BOB, GitBlameMixin
+from .git_mixin import ALICE, BOB, GitBlameMixin, GitSpecterMixin
 
 
 
@@ -114,7 +115,7 @@ class GitBlame(GitBlameMixin, NewtonCase):
             f"Commit: {commit}\nAuthor: {ALICE}\nDate: 3/21/26, 2:16 PM\n\nFirst\n\nWith <more>"
         )
 
-        column.do_activate(itr, None, None)
+        column.do_activate( itr, None, SimpleNamespace(get_time = lambda: 1000) )
         self.assertEqual( Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text(), commit )
 
         itr = self.app.buffer.get_iter_at_line(3)
@@ -246,3 +247,110 @@ class GitBlame(GitBlameMixin, NewtonCase):
         self.app.load_plugin("git_blame")
         self.toggle()
         self.assert_soon(self.get_shown, ["", A, B, A, ""])
+
+
+
+class OpeningGitSpecter(GitBlameMixin, GitSpecterMixin, NewtonCase):
+    """ With a double click on a line in the gutter. """
+
+    plugins = ["git_blame", "git_specter"]
+
+    def setUp(self):
+        super(OpeningGitSpecter, self).setUp()
+
+        self.addCleanup(self.hide)
+        self.git("init")
+        lines     = [ f"line {i}" for i in range(300) ]
+        self.path = self.commit("old.py", "\n".join(lines), "First")
+        # Note: These are 30 lines further down in the editor.
+        lines[20], lines[100], lines[200] = "here", "between", "there"
+        self.commit("old.py", "\n".join(lines), "Second")
+        self.git("mv", "old.py", "a.py")
+        self.git("commit", "-m", "Move")
+        self.commit("a.py", "\n".join([ "new" ] * 30 + lines), "Third")
+
+        self.app.open(self.folder / "a.py")
+        self.app.view.command.exec("toggle_git_blame")
+        self.assert_soon(lambda: bool( self.get_shown() ), True)
+
+    def press(self, line: int, time: int):
+        """ The time is in milliseconds. """
+        itr = self.app.buffer.get_iter_at_line(line)
+        eve = SimpleNamespace(
+            type = Gdk.EventType.BUTTON_PRESS, button = SimpleNamespace(button = 1),
+            get_time = lambda: time
+        )
+        if not self.get_column().do_query_activatable(itr, None, eve): return
+
+        self.get_column().do_activate(itr, None, eve)
+        self.app.step()
+
+    def double_click(self, line: int):
+        self.get_column()._last_press = None
+        for time in [1000, 1100]: self.press(line, time)
+
+    def assert_shown(self, title: str, line: int):
+        """ The line is the one that's scrolled to, starting at 0. """
+        self.assertTrue( self.specter.is_visible() )
+        self.assert_soon( lambda: title in self.specter.commit_lbl.get_text(), True )
+        self.assertEqual( self.specter.commit_list.get_selected().get_title(), title )
+        self.assertEqual(self.view._line, line)
+        self.assertEqual(self.get_status(), "")
+        self.app.wait(200)
+        top = self.get_top_line(self.view.right)
+        self.assertTrue(line - 30 < top <= line, top)
+
+    def test_at_the_line(self):
+        self.double_click(230)
+        self.assert_shown("Second", 200)
+        self.assertEqual( self.get_titles(), ["Third", "Move", "Second", "First"] )
+        self.view.move_change(-1)
+        self.assertEqual(self.view._line, 100)
+        # Note: Other commits start at their first change.
+        self.specter.commit_list.move(-10)
+        self.assert_shown("Third", 0)
+
+        # Note: Also while it's open, and for lines that moved in the editor since.
+        self.app.buffer.insert( self.app.buffer.get_start_iter(), "x\n" )
+        self.double_click(51)
+        self.assert_shown("Second", 20)
+        self.assertEqual( self.get_titles()[0], "Uncommitted" )
+        self.double_click(40)
+        self.assert_shown("First", 9)
+
+        # Note: Opening it by key is as always.
+        self.hide()
+        self.toggle()
+        self.assert_shown("Uncommitted", 0)
+
+    def test_only_double_clicks(self):
+        for line, time in [(230, 1000), (231, 1100), (230, 1200), (230, 5000)]:
+            self.press(line, time)
+            self.assertFalse( self.specter.is_visible(), (line, time) )
+
+        self.press(230, 5100)
+        self.assertTrue( self.specter.is_visible() )
+        self.hide()
+        self.press(230, 5200)
+        self.assertFalse( self.specter.is_visible() )
+
+    def test_uncommitted_lines(self):
+        self.app.buffer.insert( self.app.buffer.get_start_iter(), "x\n" )
+        self.double_click(0)
+        self.assertFalse( self.specter.is_visible() )
+
+    def test_commits_that_are_not_listed(self):
+        self.app.emit(
+            "show_file_commit", view = self.app.view, commit_id = "abcdef0123", line = 1
+        )
+        self.assert_soon(self.get_status, "abcdef0 isn't in the list")
+        self.assertEqual( len( self.get_titles() ), 4 )
+        self.specter.commit_list.move(1)
+        self.assert_shown("Third", 0)
+
+    def test_without_git_specter(self):
+        self.app.unload_plugin("git_specter")
+        self.double_click(230)
+        self.app.load_plugin("git_specter")
+        self.double_click(230)
+        self.assert_shown("Second", 200)

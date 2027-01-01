@@ -32,7 +32,12 @@ class GitBlame:
         self._blames: dict   = {}
         self._columns: dict  = {}
         self._handlers: dict = {}
+        self._on_open        = None
 
+
+    def set_callback(self, on_open: callable):
+        """ For double clicks. Gets the view and the 'BlameLine'. """
+        self._on_open = on_open
 
     def toggle(self, view):
         # Note: Such as the one of a dialog, which doesn't show files.
@@ -68,7 +73,7 @@ class GitBlame:
         if self._is_without_files(view) or view in self._columns: return
 
         column = BlameColumn()
-        column.set_callback(self._copy_id)
+        column.set_callbacks(self._copy_id, self._on_open)
         view.get_gutter(Gtk.TextWindowType.LEFT).insert(column, COLUMN_POSITION)
 
         self._columns[view]  = column

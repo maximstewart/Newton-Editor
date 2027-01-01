@@ -28,6 +28,8 @@ class DiffView(Gtk.Paned):
 
         self._changes: list[tuple[int, int]] = []
         self._change: int                    = 0
+        # Note: Where it's scrolled to.
+        self._line: int                      = 0
         self._is_scrolling: bool             = False
         self._scroll_id: int                 = None
         self._is_halved: bool                = False
@@ -109,20 +111,33 @@ class DiffView(Gtk.Paned):
         self.left_lbl.set_text(left)
         self.right_lbl.set_text(right)
 
-    def show_diff(self, diff: Diff):
-        """ Starts at the first change. """
+    def show_diff(self, diff: Diff, number: int = 0):
+        """ Starts at the line with that number on the right, or else at the first change. """
         self._changes = diff.changes
         self._change  = 0
+        self._line    = self._changes[0][0] if self._changes else 0
+
+        if number: self._find_line(diff, number)
 
         self._clear_scroll()
         self.left.show_lines(diff.left, diff.changes)
         self.right.show_lines(diff.right, diff.changes)
-        self._scroll_to_change()
+        self._scroll()
 
     def move_change(self, step: int):
         """ Stays at the first and last one. """
         self._change = max( 0, min(self._change + step, len(self._changes) - 1) )
-        self._scroll_to_change()
+        self._line   = self._changes[self._change][0] if self._changes else 0
+        self._scroll()
+
+    def _find_line(self, diff: Diff, number: int):
+        line = next( (i for i, item in enumerate(diff.right) if item.number == number), None )
+        if line is None: return
+
+        self._line = line
+        # Note: So that the keys go on from there.
+        for i, (start, end) in enumerate(diff.changes):
+            if start <= line < end: self._change = i
 
     def _clear_scroll(self):
         if self._scroll_id: GLib.source_remove(self._scroll_id)
@@ -134,7 +149,7 @@ class DiffView(Gtk.Paned):
 
         return False
 
-    def _scroll_to_change(self):
+    def _scroll(self):
         self._scroll_to_line()
         # Note: Gtk works out the heights of new lines bit by bit, and one side stops the
         #       other from getting past its own. This is run once it's done with that.
@@ -142,5 +157,4 @@ class DiffView(Gtk.Paned):
         self._scroll_id = GLib.idle_add(self._on_laid_out)
 
     def _scroll_to_line(self):
-        line = self._changes[self._change][0] if self._changes else 0
-        for side in (self.left, self.right): side.scroll_to_line(line)
+        for side in (self.left, self.right): side.scroll_to_line(self._line)

@@ -10,7 +10,7 @@ from gi.repository import Gtk
 from gi.repository import GtkSource
 
 # Application imports
-from ..dto import BlameResult, Commit
+from ..dto import BlameLine, BlameResult, Commit
 from ..utils import to_date, to_date_time
 
 
@@ -30,6 +30,9 @@ class BlameColumn(GtkSource.GutterRendererText):
 
         self._result: BlameResult = BlameResult()
         self._on_click: callable  = None
+        self._on_open: callable   = None
+        # Note: Its line, and when it was.
+        self._last_press: tuple   = None
 
         self._setup_styling()
         self._setup_signals()
@@ -52,9 +55,10 @@ class BlameColumn(GtkSource.GutterRendererText):
     def _load_widgets(self):
         ...
 
-    def set_callback(self, on_click: callable):
-        """ Gets the commit of the line. """
+    def set_callbacks(self, on_click: callable, on_open: callable):
+        """ 'on_click' gets the line's commit. 'on_open' gets the view and the 'BlameLine'. """
         self._on_click = on_click
+        self._on_open  = on_open
 
     def show_result(self, result: BlameResult):
         """ Nothing is shown for None. """
@@ -64,7 +68,7 @@ class BlameColumn(GtkSource.GutterRendererText):
         self.queue_draw()
 
     def fit_to_text(self):
-        authors = { commit.author for commit in self._result.lines if commit }
+        authors = { line.commit.author for line in self._result.lines if line }
         texts   = [ self._to_text("", author) for author in authors ]
         if self._result.status: texts.append(self._result.status)
 
@@ -82,10 +86,28 @@ class BlameColumn(GtkSource.GutterRendererText):
 
     def do_query_activatable(self, itr: Gtk.TextIter, area, eve) -> bool:
         if not eve.type == Gdk.EventType.BUTTON_PRESS or not eve.button.button == 1: return False
-        return bool( self._get_commit( itr.get_line() ) )
+        return bool( self._get_line( itr.get_line() ) )
 
     def do_activate(self, itr: Gtk.TextIter, area, eve):
-        self._on_click( self._get_commit( itr.get_line() ) )
+        line = self._get_line( itr.get_line() )
+
+        if self._is_double_click( itr.get_line(), eve.get_time() ):
+            self._on_open(self.get_view(), line)
+        else:
+            self._on_click(line.commit)
+
+    def _is_double_click(self, line: int, time: int) -> bool:
+        """ Gutters only get told about single presses. """
+        last             = self._last_press
+        self._last_press = (line, time)
+        if not last or not last[0] == line: return False
+
+        limit = self.get_view().get_settings().get_property("gtk-double-click-time")
+        if time - last[1] > limit: return False
+
+        # Note: A third press starts over.
+        self._last_press = None
+        return True
 
     def do_query_tooltip(self, itr: Gtk.TextIter, area, x: int, y: int, tooltip) -> bool:
         commit = self._get_commit( itr.get_line() )
@@ -97,9 +119,13 @@ class BlameColumn(GtkSource.GutterRendererText):
         )
         return True
 
-    def _get_commit(self, line: int) -> Commit:
+    def _get_line(self, index: int) -> BlameLine:
         lines = self._result.lines
-        return lines[line] if line < len(lines) else None
+        return lines[index] if index < len(lines) else None
+
+    def _get_commit(self, index: int) -> Commit:
+        line = self._get_line(index)
+        return line.commit if line else None
 
     def _to_text(self, date: str, author: str) -> str:
         if len(author) > MAX_AUTHOR: author = f"{author[:MAX_AUTHOR - 1]}…"

@@ -20,6 +20,8 @@ Shows the commits of the current file, and what each of them changed.
   all stays that way until Newton is closed.
 - Text can be selected and copied, by mouse, or with Shift and the arrow keys. `<Control><Shift>`
   and the arrow keys select by word.
+- Git Blame opens it at a line's commit with a double click. Other plugins can do so with the
+  event `show_file_commit`.
 - Merges are only listed if they changed the file themselves, such as for a conflict.
 - Changes to only the line ends aren't shown.
 - Files over 2 MB, and those that aren't text, aren't shown either.

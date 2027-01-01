@@ -13,7 +13,7 @@ from gi.repository import Gtk
 from gi.repository import Pango
 
 # Application imports
-from .dto import Commit, Diff, History
+from .dto import Commit, Diff, History, Target
 from .git import GitRunner, read_diff, read_history
 from .key_handler import KeyHandler
 from .widgets import CommitList, DiffView
@@ -42,6 +42,7 @@ class GitSpecter(Gtk.Dialog):
 
         self._file                      = None
         self._history: History          = None
+        self._target: Target            = None
         # Note: Separate, as picking a commit must not stop reading the others.
         self._history_runner: GitRunner = GitRunner()
         self._diff_runner: GitRunner    = GitRunner()
@@ -132,11 +133,18 @@ class GitSpecter(Gtk.Dialog):
 
         self.open(file, scheme)
 
-    def open(self, file, scheme):
-        """ The text is the one it has now, and doesn't follow later edits. """
-        buffer     = file.buffer
-        text       = buffer.get_text(*buffer.get_bounds(), True)
-        self._file = file
+    def open(self, file, scheme, target: Target = None):
+        """
+            The text is the one it has now, and doesn't follow later edits. Starts
+            at the newest commit without a target.
+        """
+        # Note: Forgets the other file, if it's open.
+        self.hide()
+
+        buffer       = file.buffer
+        text         = buffer.get_text(*buffer.get_bounds(), True)
+        self._file   = file
+        self._target = target or Target()
 
         self.path_lbl.set_text( file.fpath.replace(os.path.expanduser("~"), "~", 1) )
         self.diff_view.set_look( scheme, buffer.get_language() )
@@ -161,7 +169,8 @@ class GitSpecter(Gtk.Dialog):
         icon = "go-previous-symbolic" if is_shown else "go-next-symbolic"
         self.list_bttn.set_image( Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU) )
         self.list_bttn.set_tooltip_text(
-            "Hide the commits (Control + Left)" if is_shown else "Show the commits (Control + Right)"
+            "Hide the commits (Control + Left)" if is_shown
+            else "Show the commits (Control + Right)"
         )
 
     def close_file(self, file):
@@ -175,7 +184,16 @@ class GitSpecter(Gtk.Dialog):
         self._history = history
         if history.status: self._show_status(history.status)
 
-        self.commit_list.show_commits(history.commits)
+        index = self._get_start(history)
+        self.commit_list.show_commits(history.commits, index)
+        if index is None: self._show_status(f"{self._target.commit_id[:7]} isn't in the list")
+
+    def _get_start(self, history: History) -> int:
+        """ The place of the commit to start at, or None if it isn't there. """
+        if not self._target.commit_id or not history.commits: return 0
+
+        ids = [ commit.id for commit in history.commits ]
+        return ids.index(self._target.commit_id) if self._target.commit_id in ids else None
 
     def _on_select(self, commit: Commit):
         # Note: Holding an arrow key would otherwise load every commit on the way.
@@ -208,7 +226,9 @@ class GitSpecter(Gtk.Dialog):
 
         self.status_lbl.hide()
         self.diff_view.show()
-        self.diff_view.show_diff(diff)
+
+        is_target = commit.id == self._target.commit_id
+        self.diff_view.show_diff(diff, self._target.line if is_target else 0)
 
     def _show_status(self, text: str):
         self.status_lbl.set_text(text)

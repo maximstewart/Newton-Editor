@@ -8,6 +8,9 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 
 from plugins.plugin_types import PluginCode
 
+from . import events as specter_events
+from .dto import Target
+from .events import ShowFileCommitEvent
 from .git_specter import GitSpecter
 from .key_handler import BINDING
 
@@ -22,10 +25,16 @@ class Plugin(PluginCode):
 
 
     def _controller_message(self, event: Code_Event_Types.CodeEvent):
-        if isinstance(event, Code_Event_Types.RemovedFileEvent):
-            if self.specter: self.specter.close_file(event.file)
+        if not self.specter: return
+
+        if isinstance(event, ShowFileCommitEvent):
+            self._show_commit(event)
+        elif isinstance(event, Code_Event_Types.RemovedFileEvent):
+            self.specter.close_file(event.file)
 
     def load(self):
+        Event_Factory.register_events( specter_events.__dict__.items() )
+
         self.specter = GitSpecter()
         self.command = Handler(self.specter)
 
@@ -36,8 +45,16 @@ class Plugin(PluginCode):
         self._manage_command("unregister_command")
         self.specter.tear_down()
 
+        Event_Factory.unregister_events( specter_events.__dict__.items() )
+
     def run(self):
         ...
+
+    def _show_commit(self, event: ShowFileCommitEvent):
+        file = event.view.command.get_file(event.view)
+        if not file: return
+
+        self.specter.open( file, event.view.syntax_theme, Target(event.commit_id, event.line) )
 
     def _manage_command(self, action: str):
         event = Event_Factory.create_event(

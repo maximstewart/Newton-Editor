@@ -65,7 +65,7 @@ class GitReader:
         if output is None: return BlameResult(status = "Not in git")
 
         lines   = parse_blame(output)
-        commits = list( { commit.id: commit for commit in lines if commit }.values() )
+        commits = list( { line.commit.id: line.commit for line in lines if line }.values() )
         if not commits: return BlameResult(status = "Nothing committed")
 
         ids = "\n".join(commit.id for commit in commits)

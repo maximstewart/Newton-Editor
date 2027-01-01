@@ -73,8 +73,8 @@ class CommitList(Gtk.ScrolledWindow):
         """ Gets the commit. """
         self._on_select = on_select
 
-    def show_commits(self, commits: list[Commit]):
-        """ Selects the first one. """
+    def show_commits(self, commits: list[Commit], selected: int = 0):
+        """ Selects none for None. """
         # Note: Clearing would select each row once, as the one before it goes away.
         selection = self.tree_view.get_selection()
         with selection.handler_block(self._selected_id): self.store.clear()
@@ -82,7 +82,7 @@ class CommitList(Gtk.ScrolledWindow):
         for commit in commits:
             self.store.append([ self._to_markup(commit), self._to_tooltip(commit), commit ])
 
-        if commits: self._select(0)
+        if commits and selected is not None: self._select(selected)
 
     def get_selected(self) -> Commit:
         model, itr = self.tree_view.get_selection().get_selected()
@@ -92,7 +92,9 @@ class CommitList(Gtk.ScrolledWindow):
         """ Goes around at the ends, unless it's more than a row. """
         count      = len(self.store)
         model, itr = self.tree_view.get_selection().get_selected()
-        if not itr: return
+        if not itr:
+            if count: self._select(0)
+            return
 
         index = model.get_path(itr).get_indices()[0] + step
         self._select( index % count if abs(step) == 1 else max(0, min(index, count - 1)) )

@@ -7,6 +7,7 @@ from libs.event_factory import Event_Factory, Code_Event_Types
 
 from plugins.plugin_types import PluginCode
 
+from .dto import BlameLine
 from .git_blame import GitBlame
 
 
@@ -39,6 +40,8 @@ class Plugin(PluginCode):
             self.git_blame.remove_file(event.file.buffer)
 
     def load(self):
+        self.git_blame.set_callback(self._on_open)
+
         event = Event_Factory.create_event("get_source_views")
         self.emit_to("source_views", event)
         for view in event.response or []: self.git_blame.add_view(view)
@@ -51,6 +54,19 @@ class Plugin(PluginCode):
 
     def run(self):
         ...
+
+    def _on_open(self, view, line: BlameLine):
+        # Note: Git Specter registers it, so it only exists while that's loaded.
+        if not hasattr(Code_Event_Types, "ShowFileCommitEvent"):
+            logger.debug("Git Blame: Showing a commit needs the Git Specter plugin")
+            return
+
+        self.emit( Event_Factory.create_event(
+            "show_file_commit",
+            view      = view,
+            commit_id = line.commit.id,
+            line      = line.number
+        ) )
 
     def _manage_command(self, action: str):
         event = Event_Factory.create_event(

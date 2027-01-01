@@ -6,7 +6,7 @@ from gi.repository import Gtk
 
 # Application imports
 from ..harness.cases import KeysCase
-from .git_mixin import ALICE, GitBlameMixin
+from .git_mixin import ALICE, GitBlameMixin, GitSpecterMixin
 
 
 
@@ -15,8 +15,8 @@ TEXT: str   = "def f():\n    return 1\n\nx = f()\n"
 
 
 
-class GitBlameKeys(GitBlameMixin, KeysCase):
-    plugins = ["code_fold", "git_blame"]
+class GitBlameKeys(GitBlameMixin, GitSpecterMixin, KeysCase):
+    plugins = ["code_fold", "git_blame", "git_specter"]
 
     def test_toggling_and_clicking(self):
         self.git("init")
@@ -40,6 +40,16 @@ class GitBlameKeys(GitBlameMixin, KeysCase):
         )
         self.assert_text(TEXT)
         self.assertTrue( view.is_focus() )
+        self.assertFalse( self.specter.is_visible() )
+
+        self.app.wait(500)
+        self.click(view, 20, top, 2)
+        self.app.wait_for(self.specter.is_active, "Git Specter to get the focus")
+        self.assert_soon( lambda: len( self.get_sides()[1] ), 4 )
+        self.app.wait(300)
+        self.assertTrue( self.specter.is_visible() )
+        self.press("Escape")
+        self.assert_text(TEXT)
 
         self.press(TOGGLE)
         self.assertIsNone( self.get_shown() )
