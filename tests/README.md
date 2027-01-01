@@ -1,0 +1,60 @@
+# Tests
+
+They start a real Newton with the plugins from this repo, press its buttons, and run its
+commands. Each module gets a hidden display and a home folder of its own, so your settings
+and open files aren't touched.
+
+```
+python3 tests                       all of them
+python3 tests command_mode          only modules with this in their name
+python3 tests core -k reopening     only tests with this in their name
+python3 tests --show lsp.test_dialog
+```
+
+| Option | What it does |
+|---|---|
+| `-s`, `--show` | Shows Newton in a window while it's tested, one module at a time |
+| `-p`, `--pause` | How many milliseconds to wait after each step with `--show`. 400 if not given |
+| `-k` | Only tests with this in their name. Can be given several times |
+| `-j`, `--jobs` | How many modules to run at the same time |
+| `-l`, `--list` | Lists the modules |
+| `-v`, `--verbose` | Prints all output, also of tests that pass |
+| `--keep` | Keeps the home folders, to look at the files in them |
+
+
+## What they need
+
+Tests that need something that's missing are skipped, and the end of the output says how
+to install it. For all at once:
+
+- **Arch:** `sudo pacman -S --needed gtk3 xorg-server-xephyr xorg-server-xvfb openbox xdotool ripgrep neovim`
+- **Debian, Ubuntu:** `sudo apt install libgtk-3-bin xserver-xephyr xvfb openbox xdotool ripgrep neovim`
+
+`test_keys` modules press real keys, which takes an X display. Without Xvfb they run in a
+Xephyr window, which pops up for that long.
+
+
+## Adding tests
+
+Any `test_*.py` in here is found by itself:
+
+```python
+from tests.harness.cases import NewtonCase
+
+
+class Comments(NewtonCase):
+    plugins = ["commentzar"]
+
+    def test_toggling(self):
+        self.app.open( self.write("a.py", "x = 1\n") )
+        self.app.view.command.exec("keyboard_tggl_comment")
+        self.assert_one_undo("x = 1\n", "# x = 1\n")
+```
+
+- No plugin is loaded unless it's listed in `plugins`, whatever its manifest says.
+- Tests start with one empty file, and `self.folder` is an empty folder for each of them.
+- Newton only goes on while a test waits, with `self.app.wait_for(condition, "what for")`.
+- A test fails if Newton logs an error. `self.expect_error("text")` is for those on purpose.
+- `requires` lists what has to be installed, from `harness/requirements.py`.
+- `KeysCase` has real keys and clicks. The module's name has to start with `test_keys`.
+- `lsp/case.py` has a language server that answers with what the test tells it to.
