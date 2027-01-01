@@ -1,6 +1,7 @@
 # Python imports
 
 # Lib imports
+from gi.repository import Gio
 
 # Application imports
 from libs.event_factory import Event_Factory, Code_Event_Types
@@ -31,6 +32,14 @@ class SourceViewCommandSystem(CommandSystem):
         self.emit_to("files", event)
 
         return event.response
+
+    def get_loaded_file(self, uri: str):
+        event = Event_Factory.create_event("get_files")
+        self.emit_to("files", event)
+
+        path = Gio.File.new_for_uri(uri).get_path()
+        for file in event.response:
+            if file.fpath == path: return file
 
     def set_info_labels(self, data: tuple[str]):
         event = Event_Factory.create_event(

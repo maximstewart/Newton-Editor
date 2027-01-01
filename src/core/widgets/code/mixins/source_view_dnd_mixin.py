@@ -51,13 +51,23 @@ class SourceViewDnDMixin:
         drag_context.finish(False, False, time)
 
     def _on_uri_data_received(self, uris: list[str]):
-            uris = self.command.filter_out_loaded_files(uris)
-            if not uris: return
+        if not uris: return
 
-            uri = uris.pop(0)
+        new_uris = self.command.filter_out_loaded_files(uris)
+        if not new_uris:
+            self._show_loaded_file(uris[0])
+            return
 
-            self.command.exec_with_args("dnd_load_file_to_buffer", self, uri)
+        uri = new_uris.pop(0)
 
-            if not uris: return
+        self.command.exec_with_args("dnd_load_file_to_buffer", self, uri)
 
-            self.command.exec_with_args("dnd_load_files", self, uris)
+        if not new_uris: return
+
+        self.command.exec_with_args("dnd_load_files", self, new_uris)
+
+    def _show_loaded_file(self, uri: str):
+        file = self.command.get_loaded_file(uri)
+        if not file or file.buffer == self.get_buffer(): return
+
+        self.command.exec_with_args("show_file", self, file)
