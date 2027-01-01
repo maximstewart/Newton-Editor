@@ -13,6 +13,7 @@ from .lines import Copy, Delete, Move
 from .search import Search
 from .sort import Sort
 from .substitute import Substitute
+from .transparency import Transparency
 
 
 
@@ -46,6 +47,8 @@ def get_builtin_commands(mode) -> list[CommandEntry]:
         ("wq",   "Saves and closes the file",                             Quit(is_saving = True)),
         ("bn",   "Goes to the next open file",      SwitchFile(1, opener, mode.get_files)),
         ("bp",   "Goes to the previous open file",  SwitchFile(-1, opener, mode.get_files)),
+        ("transparency", "Sets the background from 0 for see-through to 100 for solid: "
+                 "transparency 80. Without a number it shows the current one", Transparency()),
         ("help", "Lists the commands",                                    Help(mode.registry))
     ]
 

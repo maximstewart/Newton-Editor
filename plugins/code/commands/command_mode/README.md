@@ -30,6 +30,7 @@ above the line, until you leave.
 | `:q`, `:wq` | Closes the file, or saves it first. `:q!` drops unsaved changes |
 | `:bn`, `:bp` | Next or previous open file |
 | `:definition`, `:references`, `:implementations` | From `lsp_manager`, once its client is ready |
+| `:transparency 80` | Sets the background, from `0` for see-through to `100` for solid. `:transparency` alone shows the current one |
 | `:help` | Lists the commands |
 
 | Key | What it does |
