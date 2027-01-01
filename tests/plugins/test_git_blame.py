@@ -12,7 +12,7 @@ from gi.repository import Gtk
 
 # Application imports
 from ..harness.cases import NewtonCase
-from .git_blame_mixin import ALICE, BOB, GitBlameMixin
+from .git_mixin import ALICE, BOB, GitBlameMixin
 
 
 

@@ -126,13 +126,25 @@ class KeysCase(NewtonCase):
 
     def click(self, widget, x: int, y: int, count: int = 1):
         """ At a place in the widget. """
+        self._run_xdotool(
+            "mousemove", *self._to_screen(widget, x, y),
+            "click", "--repeat", str(count), "--delay", "60", "1"
+        )
+
+    def drag(self, widget, x: int, y: int, distance: int):
+        """ To the right, from a place in the widget. """
+        self._run_xdotool("mousemove", *self._to_screen(widget, x, y), "mousedown", "1")
+        # Note: In two steps, as Gtk needs some movement to take it as dragging.
+        for part in [distance // 2, distance]:
+            self._run_xdotool( "mousemove", *self._to_screen(widget, x + part, y) )
+
+        self._run_xdotool("mouseup", "1")
+
+    def _to_screen(self, widget, x: int, y: int) -> tuple[str, str]:
         window_x, window_y = widget.translate_coordinates(widget.get_toplevel(), x, y)
         _, left, top       = widget.get_toplevel().get_window().get_origin()
 
-        self._run_xdotool(
-            "mousemove", str(left + window_x), str(top + window_y),
-            "click", "--repeat", str(count), "--delay", "60", "1"
-        )
+        return str(left + window_x), str(top + window_y)
 
     def _run_xdotool(self, *args: str):
         process = subprocess.Popen([ "xdotool", *args ])

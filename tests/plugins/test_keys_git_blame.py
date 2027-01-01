@@ -6,7 +6,7 @@ from gi.repository import Gtk
 
 # Application imports
 from ..harness.cases import KeysCase
-from .git_blame_mixin import ALICE, GitBlameMixin
+from .git_mixin import ALICE, GitBlameMixin
 
 
 

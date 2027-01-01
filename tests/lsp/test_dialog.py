@@ -73,6 +73,7 @@ class DialogCase(LspCase):
             )
             if not shown:
                 # Note: It loads folders in the background.
+                if not chooser.get_current_folder(): return True
                 shown.append( chooser.get_current_folder() )
                 chooser.set_filename( str(path) )
                 return True
@@ -85,6 +86,7 @@ class DialogCase(LspCase):
         GLib.timeout_add(100, pick)
         page.project_list.add_bttn.clicked()
         self.app.wait(50)
+        self.app.wait_for(lambda: shown, "the dialog")
 
         return shown[0]
 
