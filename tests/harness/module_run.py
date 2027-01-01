@@ -8,13 +8,14 @@ import sys
 import time
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 # Lib imports
 
 # Application imports
 from .displays import BroadwayDisplay, Display, DisplayException, XDisplay
 from .home import ROOT, Home
-from .requirements import OPENBOX, X_SERVER, XDOTOOL, find_missing, get_hint
+from .requirements import OPENBOX, USER_HOME, X_SERVER, XDOTOOL, find_missing, get_hint
 
 
 
@@ -164,6 +165,8 @@ class ModuleRun:
             **display.environment,
             **NO_DESKTOP,
             "HOME":                    str(home.path),
+            # Note: For the few things that are only there, such as podman's settings.
+            USER_HOME:                 str( Path.home() ),
             "PYTHONDONTWRITEBYTECODE": "1",
             "NEWTON_TESTS_PAUSE":      str( self._args.pause if self._args.show else 0 )
         }

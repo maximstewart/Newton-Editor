@@ -26,6 +26,25 @@ sys.path.insert(0, "{0}/libs")
 import tree_sitter
 ctypes.CDLL("{0}/languages/languages.so")
 """
+# Note: The variable that has the user's own home folder, as tests get another.
+USER_HOME: str          = "NEWTON_TESTS_USER_HOME"
+BUNDLES: str            = ".config/lsps/jdtls/bundles"
+IMAGE: str              = "newton-lsp"
+IMAGE_CHECK: str        = f"""
+import os, subprocess
+environment = {{ **os.environ, "HOME": os.environ["{USER_HOME}"] }}
+subprocess.run(["podman", "image", "exists", "{IMAGE}"], env = environment, check = True)
+"""
+BUNDLES_CHECK: str      = f"""
+import os, pathlib
+folder = pathlib.Path(os.environ["{USER_HOME}"]) / "{BUNDLES}"
+for name in ["com.microsoft.java.debug.plugin-*.jar", "junit-platform-console-standalone-*.jar"]:
+    next( folder.glob(name) )
+"""
+GODOT_CHECK: str        = """
+import os, shutil
+assert shutil.which( os.environ.get("GODOT", "godot") )
+"""
 LABELS: dict[str, str]  = { "arch": "Arch", "debian": "Debian", "ubuntu": "Ubuntu" }
 
 
@@ -82,6 +101,25 @@ XDOTOOL     = _program("xdotool", "real keys and clicks", "xdotool", "xdotool")
 RIPGREP     = _program("rg", "searching projects", "ripgrep", "ripgrep")
 GIT         = _program("git", "listing changed files", "git", "git")
 NEOVIM      = _program("nvim", "comparing commands with the real ones", "neovim", "neovim")
+DEBUGPY     = _library(
+    "debugpy", "debugging Python", ("python-debugpy", "python3-debugpy"), "import debugpy"
+)
+GDB         = _program("gdb", "debugging C and C++", "gdb", "gdb")
+GDBSERVER   = _program("gdbserver", "attaching to programs", "gdb", "gdbserver")
+COMPILER    = _program("g++", "compiling C and C++", "gcc", "g++")
+PODMAN      = _program("podman", "running language servers", "podman", "podman")
+NEWTON_LSP  = Requirement(
+    "Newton-LSP", "its language servers", "", "", check = IMAGE_CHECK,
+    how = f"Build Newton-LSP's image, and call it '{IMAGE}'"
+)
+JAVA_JARS   = Requirement(
+    "the jars of java_debugger", "debugging Java", "", "", check = BUNDLES_CHECK,
+    how = f"Put both jars that java_debugger's readme tells of into ~/{BUNDLES}"
+)
+GODOT       = Requirement(
+    "Godot 4", "debugging GDScript", "", "", check = GODOT_CHECK,
+    how = "Have it as 'godot', or set GODOT to its path"
+)
 TREE_SITTER = Requirement(
     "tree_sitter's compiled files", "finding what can be folded", "", "",
     check = TREE_SITTER_CHECK.format(PLUGIN),

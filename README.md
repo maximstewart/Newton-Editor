@@ -8,7 +8,8 @@ A Python + Gtk 3 based quasi-IDE.
 Starts a real Newton on a hidden display, with its own settings, and tests it.
 
 ```
-python3 tests                 # all tests
+python3 tests                 # all tests but the slow ones
+python3 tests --all           # also those with real language servers
 python3 tests command_mode    # only some
 python3 tests --show core     # watch it in a window
 python3 tests --list          # what there is

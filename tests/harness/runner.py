@@ -14,16 +14,19 @@ from .requirements import BROADWAY, NEWTON, XEPHYR, find_missing, get_hint
 
 
 
-TESTS = ROOT / "tests"
+TESTS        = ROOT / "tests"
+# Note: The folder of those with real language servers.
+SERVERS: str = "real_servers"
 
 
 
 def main() -> int:
     args    = _parse_args()
-    modules = _find_modules(args.names)
+    modules = _find_modules(args)
 
     if args.list:
         print( "\n".join(modules) )
+        if not args.all: print(f"\nOnly if asked for, as they're slow: {SERVERS}")
         return 0
 
     if not modules:
@@ -64,6 +67,10 @@ def _parse_args() -> argparse.Namespace:
         "-k", action = "append", default = [], metavar = "TEST",
         help = "only tests with this in their name"
     )
+    add(
+        "-a", "--all", action = "store_true",
+        help = f"also run those with real language servers, same as naming '{SERVERS}'"
+    )
     add("-l", "--list", action = "store_true", help = "list the modules")
     add(
         "-s", "--show", action = "store_true",
@@ -91,14 +98,18 @@ def _parse_args() -> argparse.Namespace:
 def _get_jobs() -> int:
     return max( 1, min(4, (os.cpu_count() or 2) // 2) )
 
-def _find_modules(names: list[str]) -> list[str]:
+def _find_modules(args: argparse.Namespace) -> list[str]:
+    names   = args.names
+    is_all  = args.all or any( name.startswith(SERVERS) for name in names )
     modules = [
         ".".join( path.relative_to(TESTS).with_suffix("").parts )
         for path in sorted( TESTS.rglob("test_*.py") )
     ]
 
     return [
-        module for module in modules if not names or any(name in module for name in names)
+        module for module in modules
+        if ( is_all or not module.startswith(f"{SERVERS}.") )
+        and ( not names or any(name in module for name in names) )
     ]
 
 def _run(run: ModuleRun, args: argparse.Namespace) -> Report:

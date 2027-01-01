@@ -103,7 +103,7 @@ class JavaHandler(DefaultHandler):
         # Note: Has the tab show the name.
         self.emit( Event_Factory.create_event("file_path_set", file = file) )
         view.command.exec("update_info_bar")
-        self._queue_cursor(view, line)
+        self._queue_line(view, line)
 
     def _show_loaded_class(self) -> bool:
         """ Returns False if it isn't open yet. """
@@ -117,7 +117,7 @@ class JavaHandler(DefaultHandler):
             if not library_uri.partition("?")[0] == uri.partition("?")[0]: continue
 
             self.emit( Event_Factory.create_event("set_active_file", buffer = file.buffer) )
-            self._queue_cursor(self._get_view(), line)
+            self._queue_line(self._get_view(), line)
             return True
 
         return False
@@ -133,11 +133,11 @@ class JavaHandler(DefaultHandler):
         name = uri.partition("?")[0].rpartition("/")[2]
         return f"{name.removesuffix('.class').partition('$')[0]}.java"
 
-    def _queue_cursor(self, view, line: int):
+    def _queue_line(self, view, line: int):
         # Note: Loading and showing it queue moves of the cursor, so ours must come after.
-        GLib.idle_add(self._move_cursor, view, view.get_buffer(), line)
+        GLib.idle_add(self._move_to_line, view, view.get_buffer(), line)
 
-    def _move_cursor(self, view, buffer, line: int) -> bool:
+    def _move_to_line(self, view, buffer, line: int) -> bool:
         if not view.get_buffer() == buffer: return False
 
         itr = buffer.get_iter_at_line(line)

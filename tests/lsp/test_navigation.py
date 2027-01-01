@@ -118,14 +118,31 @@ class Lists(NavigationCase):
 
 
 
-class JavaLibraries(NavigationCase):
-    """ Their code isn't in files, so the server has to be asked for it. """
+class Java(NavigationCase):
+    """ The code of libraries isn't in files, so the server has to be asked for it. """
 
-    def test_links_to_classes(self):
-        path = self.write("C.java", "class C {}\n")
+    def start_java(self, content: str):
+        path = self.write("C.java", content)
         self.app.open(path)
         self.server.capabilities = {}
         self.start_client("java", self.folder)
+
+        return path
+
+    def test_definitions(self):
+        path = self.start_java("class C {\n    int a;\n    int b;\n}\n")
+        self.server.answers["java/classFileContents"] = "package java.util;\n\nclass ArrayList {}"
+        for target, text, line in [
+            ( get_location(path, 2), "int b", 2 ), ( get_location(CLASS, 2), "ArrayList", 2 )
+        ]:
+            self.server.answers["textDocument/definition"] = [target]
+            self.run_command("lsp_definition")
+            self.assert_soon( lambda: (text in self.app.text, self.app.cursor[0]), (True, line) )
+
+        self.assertEqual(self.app.file.fname, "ArrayList.java")
+
+    def test_links_to_classes(self):
+        path = self.start_java("class C {}\n")
 
         # Note: Servers can also tell later what they support.
         self.server.ask( "java", "client/registerCapability", { "registrations": [

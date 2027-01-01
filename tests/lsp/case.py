@@ -18,7 +18,11 @@ class LspCase(NewtonCase):
     @classmethod
     def setUpClass(cls):
         super(LspCase, cls).setUpClass()
-        cls.server = LanguageServer()
+        cls.server = cls.create_server()
+
+    @classmethod
+    def create_server(cls):
+        return LanguageServer()
 
     @classmethod
     def tearDownClass(cls):

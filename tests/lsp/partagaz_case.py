@@ -17,31 +17,31 @@ class PartagazMixin:
     """ What tests need for working with Partagaz. """
 
     @property
-    def panel(self):
+    def partagaz(self):
         return self.app.get_plugin("partagaz").panel
 
     def get_findings(self) -> list[str]:
         """ The message of each. """
-        return [ row[2] for row in self.panel.store ]
+        return [ row[2] for row in self.partagaz.store ]
 
     def get_fixes(self) -> list[tuple[str, bool]]:
         """ What's listed, and if it can be picked. """
         return [
             ( row.get_child().get_label(), row.get_sensitive() )
-            for row in self.panel.fixes_list.list_box.get_children()
+            for row in self.partagaz.fixes_list.list_box.get_children()
         ]
 
     def get_log(self) -> list[tuple[str, str, str]]:
         """ The source, level, and message of each entry. """
-        return [ (row[3], row[1], row[4]) for row in self.panel.log_list.store ]
+        return [ (row[3], row[1], row[4]) for row in self.partagaz.log_list.store ]
 
     def clear_log(self):
         # Note: Entries come in later than they're made.
         self.app.wait(50)
-        self.panel.log_list.clear()
+        self.partagaz.log_list.clear()
 
     def select_finding(self, message: str):
-        self.panel.tree_view.set_cursor( self.get_findings().index(message) )
+        self.partagaz.tree_view.set_cursor( self.get_findings().index(message) )
 
     def assert_logged(self, *entries: tuple[str, str, str]):
         """ That these are all since the log was cleared. """
@@ -56,6 +56,10 @@ class PartagazCase(PartagazMixin, LspCase):
 
     plugins = ["lsp_manager", "python_lsp_client", "java_lsp_client", "partagaz"]
     capabilities: dict = {}
+
+    @property
+    def panel(self):
+        return self.partagaz
 
     def setUp(self):
         super(PartagazCase, self).setUp()
