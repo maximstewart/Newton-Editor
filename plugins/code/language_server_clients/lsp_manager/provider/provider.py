@@ -8,6 +8,7 @@ from gi.repository import GObject
 from gi.repository import GtkSource
 
 # Application imports
+from .companions import leave_out_listed
 from .provider_response_cache import ProviderResponseCache
 
 
@@ -32,16 +33,17 @@ class Provider(GObject.GObject, GtkSource.CompletionProvider):
         return "LSP Code Completion"
 
     def do_match(self, context):
-        iter = self.response_cache.get_iter_correctly(context)
+        iter    = self.response_cache.get_iter_correctly(context)
+        buffer  = iter.get_buffer()
+        classes = buffer.get_context_classes_at_iter(iter)
 
-        # Note: There are no classes at the end of a file, even in a comment.
-        if iter.is_end(): iter.backward_char()
+        # Note: There are none at the end of a file, or of its last line, even in a comment.
+        if not classes and iter.backward_char():
+            # Note: What was just typed there isn't looked at by itself yet.
+            buffer.ensure_highlight( iter, buffer.get_end_iter() )
+            classes = buffer.get_context_classes_at_iter(iter)
 
-        buffer = iter.get_buffer()
-        if buffer.get_context_classes_at_iter(iter) != ['no-spell-check']:
-            return False
-
-        return True
+        return classes == ['no-spell-check']
 
     def do_get_priority(self):
         return 5
@@ -61,7 +63,7 @@ class Provider(GObject.GObject, GtkSource.CompletionProvider):
         return GtkSource.CompletionActivation.USER_REQUESTED | GtkSource.CompletionActivation.INTERACTIVE
 
     def do_populate(self, context):
-        results   = self.response_cache.filter_with_context(context)
+        results   = leave_out_listed( context, self.response_cache.filter_with_context(context) )
         proposals = []
 
         for entry in results:

@@ -309,6 +309,17 @@ class Lists(CompletionCase):
         self.insert("v")
         self.assert_shown("value_1", "value_2")
 
+    def test_last_line(self):
+        """ It has no context classes where it ends. """
+        for text, is_shown in [ ("a = 1\n\n", True), ("a = 1\n# \n", False), ("a = 1\nb = '\n", False) ]:
+            with self.subTest(text):
+                self.app.set_text(text)
+                self.app.wait(300)
+                self.app.set_cursor( 1, len( text.split("\n")[1] ) )
+                self.insert("v")
+                self.app.wait(500)
+                self.assertEqual( bool( self.get_shown() ), is_shown )
+
     def test_comment_at_the_end_of_the_file(self):
         self.app.set_text("a = 1\n# ")
         self.app.wait(300)

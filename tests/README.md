@@ -73,5 +73,6 @@ class Comments(NewtonCase):
 - `lsp/case.py` has a language server that answers with what the test tells it to.
 - `PartagazCase` in `lsp/partagaz_case.py` starts with a connected client, and reads what
   Partagaz lists. `CompletionCase` in `lsp/completion_case.py` reads the popup.
+  `SymbolsCase` in `symbols/case.py` lists a project's symbols at a place marked with `^`.
   `TelescopeMixin` in `telescope/case.py` does the same for Telescope.
 - `DebuggerCase` in `debugger/case.py` sets breakpoints, runs programs, and reads the panel.

@@ -11,6 +11,7 @@ from gi.repository import GLib
 # Application imports
 from libs.event_factory import Event_Factory, Code_Event_Types
 
+from ..provider import get_companions
 from .base_handler import BaseHandler
 
 
@@ -224,6 +225,6 @@ class DefaultHandler(BaseHandler):
         event = Event_Factory.create_event(
             "request_completion",
             view     = view,
-            provider = self.context._provider
+            provider = [ *get_companions( view.get_completion() ), self.context._provider ]
         )
         self.emit_to("completion", event)

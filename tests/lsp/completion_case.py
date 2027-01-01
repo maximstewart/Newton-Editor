@@ -1,4 +1,5 @@
 # Python imports
+import re
 
 # Lib imports
 from gi.repository import Gtk
@@ -49,6 +50,13 @@ class CompletionCase(PartagazCase):
 
     def get_shown(self) -> list[str]:
         """ What the popup lists. It's empty if there's none. """
+        return [ name for name, is_section in self._get_rows() if not is_section ]
+
+    def get_sections(self) -> list[str]:
+        """ The names of the providers that the popup lists. """
+        return [ re.sub("<.*?>", "", name) for name, is_section in self._get_rows() if is_section ]
+
+    def _get_rows(self) -> list[tuple[str, bool]]:
         for window in Gtk.Window.list_toplevels():
             if not window.get_visible(): continue
 
@@ -56,7 +64,7 @@ class CompletionCase(PartagazCase):
 
             # Note: The last column tells which are the providers' names.
             model = self.app.find_widget("TreeView", window).get_model()
-            return [ row[0] for row in model if not row[6] ]
+            return [ (row[0], row[6]) for row in model ]
 
         return []
 
