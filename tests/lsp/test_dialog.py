@@ -165,7 +165,7 @@ class Starting(DialogCase):
         java = self.start_client("java", self.first)
         self.start_client("python", self.second)
 
-        self.server.drop_connection()
+        self.server.drop_connection("python")
         self.wait_for_state("python", "Failed")
         self.assertIn( "lost", self.page.status_label.get_text() )
         self.expect_error("lost")

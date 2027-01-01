@@ -17,6 +17,15 @@ INSTALL: dict[str, str] = {
     "debian": "sudo apt install",
     "ubuntu": "sudo apt install"
 }
+PLUGIN: Path            = \
+    Path(__file__).resolve().parents[2] / "plugins" / "code" / "event-watchers" / "tree_sitter"
+# Note: These aren't in git, and have to be for the Python that's used.
+TREE_SITTER_CHECK: str  = """
+import ctypes, sys
+sys.path.insert(0, "{0}/libs")
+import tree_sitter
+ctypes.CDLL("{0}/languages/languages.so")
+"""
 LABELS: dict[str, str]  = { "arch": "Arch", "debian": "Debian", "ubuntu": "Ubuntu" }
 
 
@@ -31,6 +40,7 @@ class Requirement:
         debian:   Same, for Debian and Ubuntu.
         programs: Any one of these will do.
         check:    Python code that fails without it, if it isn't a program.
+        how:      How to get it, if no package has it.
     """
     name: str
     purpose: str
@@ -38,6 +48,7 @@ class Requirement:
     debian: str
     programs: tuple[str, ...] = ()
     check: str                = ""
+    how: str                  = ""
 
     def is_met(self) -> bool:
         if self.check:
@@ -69,7 +80,14 @@ X_SERVER    = Requirement(
 OPENBOX     = _program("openbox", "giving windows the focus", "openbox", "openbox")
 XDOTOOL     = _program("xdotool", "real keys and clicks", "xdotool", "xdotool")
 RIPGREP     = _program("rg", "searching projects", "ripgrep", "ripgrep")
+GIT         = _program("git", "listing changed files", "git", "git")
 NEOVIM      = _program("nvim", "comparing commands with the real ones", "neovim", "neovim")
+TREE_SITTER = Requirement(
+    "tree_sitter's compiled files", "finding what can be folded", "", "",
+    check = TREE_SITTER_CHECK.format(PLUGIN),
+    how   = "Put the '_binding' of the tree-sitter package from pip into the plugin's "
+            "libs/tree_sitter, and what languages/scripts/build.sh makes into languages"
+)
 
 NEWTON: list[Requirement] = [
     _library(
@@ -83,7 +101,8 @@ NEWTON: list[Requirement] = [
     _library(
         "setproctitle", "Newton", ("python-setproctitle", "python3-setproctitle"),
         "import setproctitle"
-    )
+    ),
+    _gir("AppIndicator3", "0.1", ("libappindicator", "gir1.2-appindicator3-0.1"))
 ]
 
 
@@ -95,6 +114,10 @@ def get_hint(missing: list[Requirement]) -> str:
     """ How to install them here, or on each system we know if this isn't one of those. """
     system = _find_system()
     lines  = [ f"  {item.name}, for {item.purpose}" for item in missing ]
+
+    lines   += [ f"  {item.how}" for item in missing if item.how ]
+    missing  = [ item for item in missing if not item.how ]
+    if not missing: return "\n".join(lines)
 
     for name in [ system ] if system else INSTALL:
         packages = " ".join( dict.fromkeys(

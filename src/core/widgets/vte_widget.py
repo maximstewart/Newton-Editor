@@ -174,7 +174,7 @@ class VteWidget(Vte.Terminal):
         if target_path in (".", "./"): return
 
         if not target_path:
-            target_path = settings_manager.get_home_path()
+            target_path = settings_manager.path_manager.get_home_path()
 
         event = Event("pty_path_updated", "", target_path)
         event_system.emit("handle_bridge_event", (event,))

@@ -111,6 +111,16 @@ class App:
 
             self.wait(10)
 
+    def wait_until_idle(self):
+        """
+            Lets Newton finish what it left for when there is nothing else to do, such
+            as going to the start of a file that it loaded.
+        """
+        done = []
+        GLib.idle_add( lambda: done.append(True), priority = GLib.PRIORITY_LOW )
+
+        while not done: GLib.MainContext.default().iteration(True)
+
     def step(self):
         """ After something that one would want to see. """
         if self.pause: self.wait(self.pause)
@@ -231,6 +241,7 @@ class App:
         """ As when dropping files on a view. """
         (view or self.view)._on_uri_data_received([ Path(path).as_uri() for path in paths ])
         self.wait(50)
+        self.wait_until_idle()
         self.step()
 
     def close_files(self):

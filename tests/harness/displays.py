@@ -47,6 +47,9 @@ class Display:
 
         self._processes.clear()
 
+    def is_running(self) -> bool:
+        return all( process.poll() is None for process in self._processes )
+
     def _run(self, command: list[str], **options) -> subprocess.Popen:
         process = subprocess.Popen(
             command, stdout = subprocess.DEVNULL, stderr = subprocess.DEVNULL, **options

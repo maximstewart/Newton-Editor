@@ -41,6 +41,8 @@ class NewtonCase(unittest.TestCase):
         self.addCleanup(self._check_errors)
         self.addCleanup(self.app.close_files)
         self.app.focus( self.app.get_views()[0] )
+        # Note: Another test could have failed before loading one again.
+        for name in self.plugins: self.app.load_plugin(name)
 
     def _check_errors(self):
         messages = list(self.app.errors.messages)
@@ -72,6 +74,15 @@ class NewtonCase(unittest.TestCase):
 
     def undo(self):
         self.app.buffer.undo()
+
+    def assert_soon(self, get: callable, expected: any):
+        """ That it's what we expect, or gets to be that within a few seconds. """
+        try:
+            self.app.wait_for(lambda: get() == expected)
+        except AssertionError:
+            self.assertEqual( get(), expected )
+
+        self.app.step()
 
     def assert_text(self, text: str):
         self.assertEqual(self.app.text, text)

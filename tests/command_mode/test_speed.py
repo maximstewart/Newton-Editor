@@ -4,7 +4,7 @@
 
 # Application imports
 from ..harness.pause_watch import PauseWatch
-from ..harness.requirements import RIPGREP
+from ..harness.requirements import RIPGREP, TREE_SITTER
 from .case import CommandModeCase
 
 
@@ -17,7 +17,7 @@ LONGEST_PAUSE: float = 1
 
 class Speed(CommandModeCase):
     plugins  = ["python_debugger", "debugger", "tree_sitter", "code_fold", "command_mode"]
-    requires = [RIPGREP]
+    requires = [RIPGREP, TREE_SITTER]
 
     def run_watched(self, command: str, seconds: float = 40):
         with PauseWatch() as watch: self.run_command(command, seconds)

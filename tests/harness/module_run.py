@@ -24,6 +24,8 @@ KEYS: str    = "test_keys"
 ALL: str     = "all of it"
 # Note: These would have Gtk, or the shells we start, look at the user's own.
 UNSET        = [ "XDG_CONFIG_HOME", "XDG_DATA_HOME", "WAYLAND_DISPLAY" ]
+# Note: Newton would put an icon in the user's panel for each module.
+NO_DESKTOP   = { "DBUS_SESSION_BUS_ADDRESS": "disabled:", "NO_AT_BRIDGE": "1" }
 
 
 
@@ -57,22 +59,32 @@ class ModuleRun:
     def run(self) -> Report:
         if self.is_stopped or not self._can_run(): return self._report
 
+        start = time.monotonic()
+        # Note: Once more if the display crashed, which broadwayd does at times.
+        if not self._run_on_display(): self._run_on_display(is_last = True)
+
+        self._report.seconds = time.monotonic() - start
+        return self._report
+
+    def _run_on_display(self, is_last: bool = False) -> bool:
+        """ Returns False if the display crashed before the tests were done. """
         is_x    = self._args.show or self._needs_keys
         display = XDisplay(self._args.show) if is_x else BroadwayDisplay()
         home    = Home()
-        start   = time.monotonic()
 
         try:
             display.start()
-            self._run_child(display, home)
+            is_done = self._run_child(display, home)
+            if not is_done and not is_last and not display.is_running():
+                self._report.failed.clear()
+                return False
         except DisplayException as e:
             self._fail( str(e) )
         finally:
             display.stop()
             home.remove() if not self._args.keep else self._keep(home)
 
-        self._report.seconds = time.monotonic() - start
-        return self._report
+        return True
 
     def stop(self):
         """ From another thread. 'run' then ends, or doesn't start. """
@@ -94,8 +106,9 @@ class ModuleRun:
     def _fail(self, reason: str):
         self._report.failed.append([ ALL, reason ])
 
-    def _run_child(self, display: Display, home: Home):
-        if self.is_stopped: return
+    def _run_child(self, display: Display, home: Home) -> bool:
+        """ Returns False if it ended before the tests were done. """
+        if self.is_stopped: return True
 
         report_path   = home.path / "report.json"
         self._process = subprocess.Popen(
@@ -119,10 +132,14 @@ class ModuleRun:
 
         if report_path.exists():
             self._read( json.loads( report_path.read_text() ) )
-        elif is_late:
+            return True
+
+        if is_late:
             self._fail(f"It took longer than {TIMEOUT} seconds\n{end}")
         else:
             self._fail(f"It ended early, with code {self._process.returncode}\n{end}")
+
+        return False
 
     def _await_child(self) -> tuple[str, bool]:
         """ Returns what it printed, and if it took too long. """
@@ -145,6 +162,7 @@ class ModuleRun:
         environment = {
             **os.environ,
             **display.environment,
+            **NO_DESKTOP,
             "HOME":                    str(home.path),
             "PYTHONDONTWRITEBYTECODE": "1",
             "NEWTON_TESTS_PAUSE":      str( self._args.pause if self._args.show else 0 )

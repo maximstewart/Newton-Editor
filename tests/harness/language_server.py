@@ -28,7 +28,8 @@ class LanguageServer:
         the path that they connect to.
     """
 
-    def __init__(self):
+    def __init__(self, port: int = 0):
+        """ Picks a free port if there is none. """
         super(LanguageServer, self).__init__()
 
         self.capabilities: dict                     = {}
@@ -42,22 +43,36 @@ class LanguageServer:
         self.messages: list[tuple[str, str, dict]]  = []
         self.documents: dict[str, str]              = {}
 
-        self._connections: list[socket.socket]      = []
-        self._unanswered: dict[str, tuple]          = {}
-        self._socket: socket.socket                 = socket.create_server( ("127.0.0.1", 0) )
+        # Note: What clients answered to our requests, by their id.
+        self.replies: dict[str, dict]               = {}
+
+        self._connections: list[tuple]              = []
+        self._unanswered: dict[str, list]           = {}
+        self._count: int                            = 0
+        self._socket: socket.socket                 = socket.create_server( ("127.0.0.1", port) )
         self.port: int                              = self._socket.getsockname()[1]
 
         threading.Thread(target = self._accept, daemon = True).start()
 
 
+    @property
+    def connection_count(self) -> int:
+        """ Of all there ever were. """
+        return len(self._connections)
+
     def stop(self):
+        # Note: Only closing it would leave it listening, as we're waiting on it.
+        self._socket.shutdown(socket.SHUT_RDWR)
         self._socket.close()
-        for connection in self._connections: connection.close()
+        for _, connection in self._connections: connection.close()
 
     def reset(self):
         """ Forgets what it got and was told, but keeps the connections. """
         self.capabilities = {}
-        for item in [ self.answers, self.errors, self.muted, self.messages, self.documents ]:
+        for item in [
+            self.answers, self.errors, self.muted, self.messages,
+            self.documents, self.replies, self._unanswered
+        ]:
             item.clear()
 
     def get_methods(self, language: str = None) -> list[str]:
@@ -68,14 +83,45 @@ class LanguageServer:
     def get_params(self, method: str) -> list[dict]:
         return [ params for _, name, params in self.messages if name == method ]
 
-    def answer(self, method: str, result: any):
-        """ For the last request of a method that was muted. """
-        connection, request_id = self._unanswered.pop(method)
-        self._send(connection, { "jsonrpc": "2.0", "id": request_id, "result": result })
+    def answer(self, method: str, result: any = None, error: dict = None, index: int = -1):
+        """ For a request of a method that was muted, which is the last one by default. """
+        connection, request_id = self._unanswered[method].pop(index)
+        answer                 = { "error": error } if error else { "result": result }
+        self._send(connection, { "jsonrpc": "2.0", "id": request_id, **answer })
 
-    def drop_connection(self):
-        """ The last one, as if the server had crashed. """
-        self._connections[-1].shutdown(socket.SHUT_RDWR)
+    def notify(self, language: str, method: str, params: any):
+        self.send(language, { "jsonrpc": "2.0", "method": method, "params": params })
+
+    def ask(self, language: str, method: str, params: any) -> str:
+        """ Returns the id that the reply will have. """
+        self._count += 1
+        request_id   = f"request-{self._count}"
+        self.send(
+            language,
+            { "jsonrpc": "2.0", "id": request_id, "method": method, "params": params }
+        )
+
+        return request_id
+
+    def send(self, language: str, message: dict):
+        self._send( self._get_connection(language), message )
+
+    def report(self, language: str, uri: str, diagnostics: list[dict]):
+        self.notify(
+            language, "textDocument/publishDiagnostics",
+            { "uri": uri, "diagnostics": diagnostics }
+        )
+
+    def drop_connection(self, language: str):
+        """ As if the server had crashed. """
+        self._get_connection(language).shutdown(socket.SHUT_RDWR)
+
+    def close_connection(self, language: str):
+        """ As if the server had been stopped. """
+        self._get_connection(language).sendall(b"\x88\x02\x03\xe9")
+
+    def _get_connection(self, language: str) -> socket.socket:
+        return [ item for name, item in self._connections if name == language ][-1]
 
     def _accept(self):
         while True:
@@ -84,12 +130,12 @@ class LanguageServer:
             except OSError:
                 return
 
-            self._connections.append(connection)
             threading.Thread(target = self._serve, args = (connection,), daemon = True).start()
 
     def _serve(self, connection: socket.socket):
         try:
             language = self._shake_hands(connection)
+            self._connections.append( (language, connection) )
             self._send(connection, { "type": "connected" })
 
             while True:
@@ -162,8 +208,9 @@ class LanguageServer:
         connection.sendall(b"\x81" + size + data)
 
     def _handle(self, connection: socket.socket, language: str, message: dict):
-        # Note: An answer to something that we asked.
-        if not "method" in message: return
+        if not "method" in message:
+            self.replies[ message["id"] ] = message
+            return
 
         method = message["method"]
         params = message["params"]
@@ -173,7 +220,7 @@ class LanguageServer:
         if not "id" in message: return
 
         if method in self.muted:
-            self._unanswered[method] = (connection, message["id"])
+            self._unanswered.setdefault(method, []).append( (connection, message["id"]) )
             return
 
         reply = { "jsonrpc": "2.0", "id": message["id"] }

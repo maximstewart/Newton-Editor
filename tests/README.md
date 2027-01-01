@@ -27,8 +27,10 @@ python3 tests --show lsp.test_dialog
 Tests that need something that's missing are skipped, and the end of the output says how
 to install it. For all at once:
 
-- **Arch:** `sudo pacman -S --needed gtk3 xorg-server-xephyr xorg-server-xvfb openbox xdotool ripgrep neovim`
-- **Debian, Ubuntu:** `sudo apt install libgtk-3-bin xserver-xephyr xvfb openbox xdotool ripgrep neovim`
+- **Arch:** `sudo pacman -S --needed gtk3 libappindicator xorg-server-xephyr xorg-server-xvfb openbox xdotool ripgrep git neovim`
+- **Debian, Ubuntu:** `sudo apt install libgtk-3-bin gir1.2-appindicator3-0.1 xserver-xephyr xvfb openbox xdotool ripgrep git neovim`
+
+Folding also needs the compiled files of `tree_sitter`, which aren't in git.
 
 `test_keys` modules press real keys, which takes an X display. Without Xvfb they run in a
 Xephyr window, which pops up for that long.
@@ -58,3 +60,5 @@ class Comments(NewtonCase):
 - `requires` lists what has to be installed, from `harness/requirements.py`.
 - `KeysCase` has real keys and clicks. The module's name has to start with `test_keys`.
 - `lsp/case.py` has a language server that answers with what the test tells it to.
+- `PartagazCase` in `lsp/partagaz_case.py` starts with a connected client, and reads what
+  Partagaz lists. `TelescopeMixin` in `telescope/case.py` does the same for Telescope.
