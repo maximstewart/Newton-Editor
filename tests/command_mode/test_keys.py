@@ -102,10 +102,15 @@ class RealKeys(CommandModeMixin, KeysCase):
 
     def test_completing_a_path(self):
         self.press(TOGGLE)
-        for keys, line in [ ("e s", "e src/"), ("m", "e src/main"), ("_", "e src/main_test.py") ]:
-            self.type(keys)
-            self.press("Tab")
-            self.assertEqual(self.line, line)
+        self.type("e s")
+        self.press("Tab")
+        self.assertEqual(self.line, "e src/")
+        self.type("m")
+        self.press("Down", "Down")
+        self.assertTrue( self.panel.entry.is_focus() )
+        self.press("Return")
+        self.assertEqual(self.line, "e src/main_test.py")
+        self.assertFalse( self.panel.popup.get_visible() )
 
         self.press("Return")
         self.app.wait(400)
@@ -115,6 +120,27 @@ class RealKeys(CommandModeMixin, KeysCase):
         tabs = self.app.find_widget("TabsWidget")
         tab  = tabs.get_tab_label( tabs.get_nth_page(tabs.get_current_page()) )
         self.assertEqual(tab.file.fname, "main_test.py")
+
+    def test_picking_a_command(self):
+        self.press(TOGGLE)
+        self.type("w")
+        popup = self.panel.popup
+        self.assertTrue( popup.get_visible() )
+        self.app.wait(300)
+
+        area  = popup.tree_view.get_cell_area( Gtk.TreePath(1), popup.tree_view.get_column(0) )
+        self.click(popup.tree_view, area.x + 10, area.y + area.height // 2)
+        self.assertEqual(self.line, "wa")
+        self.assertTrue( self.panel.entry.is_focus() )
+        self.assertEqual(self.state, "COMMAND")
+
+        self.press("ctrl+a")
+        self.type("so")
+        self.press("Escape")
+        self.assertEqual( (self.state, popup.get_visible()), ("COMMAND", False) )
+        self.press("Escape")
+        self.assertEqual(self.state, "INSERT")
+        self.assert_text(SOURCE)
 
     def test_clicks_in_the_editor(self):
         self.press(TOGGLE)

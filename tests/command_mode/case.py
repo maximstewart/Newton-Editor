@@ -89,13 +89,6 @@ class CommandModeMixin:
 
         self.app.wait(20)
 
-    def complete(self, text: str) -> str:
-        """ Returns the line after pressing Tab. """
-        self.panel.set_text(text)
-        self.press("Tab")
-
-        return self.line
-
     def assert_says(self, text: str):
         """ As the last message. """
         self.assertIn(text, self.messages[-1])

@@ -1,5 +1,4 @@
 # Python imports
-import re
 
 # Lib imports
 import gi
@@ -11,19 +10,14 @@ from libs.dto.states import SourceViewStates
 from libs.event_factory import Event_Factory
 
 from .commands import (
-    CommandLine, CommandLineException, GoTo, ProjectSubstitute, Registry, Shell,
-    get_builtin_commands
+    CommandLine, CommandLineException, GoTo, LineCompleter, ProjectSubstitute,
+    Registry, Shell, get_builtin_commands
 )
 from .commands.command_line import get_selected_lines
 from .dto import ModeRequest
 from .project import FileChanger
-from .utils import FileOpener, PathCompleter, ProjectRoot
+from .utils import FileOpener, ProjectRoot
 from .widgets import CommandPanel
-
-
-
-EDIT           = re.compile(r"(?P<start>[\s:]*e\s+)(?P<path>.*)")
-MAX_NAMES: int = 100
 
 
 
@@ -43,7 +37,7 @@ class CommandMode:
         self._root: ProjectRoot          = ProjectRoot()
         self._changer: FileChanger       = FileChanger()
         self._go_to: GoTo                = GoTo()
-        self._completer: PathCompleter   = PathCompleter()
+        self._completer: LineCompleter   = LineCompleter(self.registry, self.get_root)
         self.project: ProjectSubstitute  = ProjectSubstitute(self.panel.output, self._changer)
         self.shell: Shell                = Shell(self.panel.output, self.get_root)
         self._prompt                     = None
@@ -57,7 +51,7 @@ class CommandMode:
 
     def _setup_signals(self):
         self.panel.set_callbacks(self._run, self._cancel, self.leave)
-        self.panel.set_completer(self._complete)
+        self.panel.set_completer(self._completer.complete)
         self.panel.output.set_callback(self._open)
         self._changer.set_callback(self.get_files)
         self.project.set_callbacks(self.ask, self.get_root)
@@ -210,21 +204,6 @@ class CommandMode:
 
         self._drop_prompt().cancel()
         return True
-
-    def _complete(self, text: str) -> str:
-        match = EDIT.fullmatch(text)
-        if not match: return None
-
-        path, names = self._completer.complete( match["path"], self.get_root() )
-        if len(names) > 1 and path == match["path"]: self._show_names(names)
-
-        return match["start"] + path
-
-    def _show_names(self, names: list[str]):
-        self.panel.output.show()
-        self.panel.output.add_messages( names[:MAX_NAMES] )
-        if len(names) > MAX_NAMES:
-            self.panel.output.add_message(f"... and {len(names) - MAX_NAMES} more")
 
     def _open(self, item: dict):
         if not self.file_opener.open(item):

@@ -8,6 +8,7 @@ from gi.repository import Gdk
 from gi.repository import Gtk
 
 # Application imports
+from .completion_popup import CompletionPopup
 from .output_list import OutputList
 
 
@@ -20,8 +21,9 @@ OUTPUT_HEIGHT: int = 220
 class CommandPanel(Gtk.Box):
     """
         The line that commands are typed in, and their output above it.
-        Up and Down go through earlier commands. Tab completes paths, or switches
-        between the line and the output. Escape cancels what's going on, or closes.
+        Up and Down go through earlier commands. Tab switches between the line and
+        the output. Escape cancels what's going on, or closes. While the popup is open,
+        these are for picking in it, and for closing it.
     """
 
     def __init__(self):
@@ -38,6 +40,7 @@ class CommandPanel(Gtk.Box):
         self._history: list[str]  = []
         self._index: int          = 0
         self._draft: str          = ""
+        self._is_typed: bool      = True
 
         self._setup_styling()
         self._setup_signals()
@@ -52,6 +55,7 @@ class CommandPanel(Gtk.Box):
 
     def _setup_signals(self):
         self.connect("key-release-event", self._on_key_release)
+        self.connect("destroy", lambda widget: self.popup.destroy())
 
     def _subscribe_to_events(self):
         ...
@@ -61,11 +65,13 @@ class CommandPanel(Gtk.Box):
         self.output     = OutputList()
         self.prompt_lbl = Gtk.Label(xalign = 0)
         self.entry      = Gtk.Entry()
+        self.popup      = CompletionPopup()
 
         self.output.set_size_request(-1, OUTPUT_HEIGHT)
         self.prompt_lbl.set_margin_start(4)
         self.prompt_lbl.set_line_wrap(True)
         line.set_margin_start(4)
+        self.popup.set_relative_to(self.entry)
 
         line.pack_start( Gtk.Label(label = ":"), False, False, 0 )
         line.pack_start(self.entry, True, True, 0)
@@ -80,6 +86,9 @@ class CommandPanel(Gtk.Box):
         self.output.tree_view.show()
 
     def _setup_widget_signals(self):
+        self.popup.set_callback(self._take)
+        self.entry.connect("changed", self._on_changed)
+        self.entry.connect("focus-out-event", lambda widget, eve: self.popup.close())
         self.entry.connect("activate", self._on_activate)
         # Note: These use some of the keys too, and get them before us.
         self.entry.connect("key-press-event", self._on_key_press)
@@ -87,7 +96,7 @@ class CommandPanel(Gtk.Box):
 
     def _on_activate(self, entry):
         text = entry.get_text()
-        entry.set_text("")
+        self.set_text("")
 
         if text.strip(): self._remember(text)
         self._on_run(text)
@@ -95,12 +104,11 @@ class CommandPanel(Gtk.Box):
     def _on_key_press(self, widget, eve) -> bool:
         is_line = widget is self.entry
         pressed = eve.state & Gtk.accelerator_get_default_mod_mask()
+        if is_line and self.popup.is_open() and self._on_popup_key(eve.keyval): return True
 
         match eve.keyval:
             case Gdk.KEY_Escape:
                 if not self._on_cancel(): self._on_close()
-            case Gdk.KEY_Tab if is_line and not self._on_key and self._on_tab():
-                ...
             case Gdk.KEY_Tab | Gdk.KEY_ISO_Left_Tab:
                 self._switch(is_line)
             case _ if self._on_key:
@@ -127,13 +135,40 @@ class CommandPanel(Gtk.Box):
         self._on_close()
         return True
 
-    def _on_tab(self) -> bool:
-        """ Returns False if there is nothing to complete. """
-        text = self._complete( self.entry.get_text() )
-        if text is None: return False
+    def _on_popup_key(self, keyval: int) -> bool:
+        """ Returns False if the key isn't for the popup. """
+        match keyval:
+            case Gdk.KEY_Up | Gdk.KEY_KP_Up:
+                self.popup.move(-1)
+            case Gdk.KEY_Down | Gdk.KEY_KP_Down:
+                self.popup.move(1)
+            case Gdk.KEY_Tab:
+                self._take()
+            case Gdk.KEY_Return | Gdk.KEY_KP_Enter if self.popup.has_selected():
+                self._take()
+            case Gdk.KEY_Escape:
+                self.popup.close()
+            case _:
+                return False
+
+        return True
+
+    def _take(self):
+        text, row = self.popup.get_taken()
 
         self.set_text(text)
-        return True
+        # Note: Goes on with what's in it.
+        if row.is_folder: self._update_popup()
+
+    def _on_changed(self, entry):
+        # Note: Saves looking for what fits, as 'set_text' closes the popup.
+        if self._is_typed: self._update_popup()
+
+    def _update_popup(self):
+        is_asked   = self.prompt_lbl.get_visible()
+        completion = None if is_asked else self._complete( self.entry.get_text() )
+
+        self.popup.open(completion) if completion else self.popup.close()
 
     def _switch(self, is_line: bool):
         if not is_line:
@@ -169,7 +204,7 @@ class CommandPanel(Gtk.Box):
         self._on_close  = on_close
 
     def set_completer(self, complete: callable):
-        """ Gets the line, and returns it completed, or None if it isn't for a path. """
+        """ Gets the line, and returns a 'Completion', or None if nothing fits. """
         self._complete = complete
 
     def open(self, text: str):
@@ -183,6 +218,7 @@ class CommandPanel(Gtk.Box):
 
     def close(self):
         self.hide_prompt()
+        self.popup.close()
         self.output.clear()
         self.output.hide()
         self.hide()
@@ -191,13 +227,19 @@ class CommandPanel(Gtk.Box):
         self.entry.grab_focus_without_selecting()
 
     def set_text(self, text: str):
+        """ Without the popup, which is for what the user types. """
+        self._is_typed = False
         self.entry.set_text(text)
+        self._is_typed = True
+
+        self.popup.close()
         self.entry.set_position(-1)
 
     def show_prompt(self, text: str, on_key: callable = None):
         """ 'on_key' gets each character that's pressed, instead of the line. """
         self._on_key = on_key
 
+        self.popup.close()
         self.prompt_lbl.set_text(text)
         self.prompt_lbl.show()
 

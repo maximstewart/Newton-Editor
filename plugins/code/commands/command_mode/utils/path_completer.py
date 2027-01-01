@@ -7,28 +7,40 @@ import os
 
 
 
+MAX_NAMES: int = 200
+
+
+
 class PathCompleter:
-    """ Completes a path that's being typed, as shells do. """
+    """ Finds what's in a folder, for a name that's being typed. """
 
-    def complete(self, path: str, root: str) -> tuple[str, list[str]]:
+    def get_names(self, folder: str, start: str) -> tuple[list[str], int]:
         """
-            Returns the path up to where the names it could be differ, and the names.
-            Relative ones start at 'root'.
+            Returns the first names, and how many there are. Folders end with a '/'.
+            Hidden ones are only there if 'start' has the '.'.
         """
-        folder, start = os.path.split(path)
-        names         = self._get_names( os.path.join(root, os.path.expanduser(folder)), start )
-        # Note: Keeps the folder as it was typed, such as with a '~'.
-        typed         = path[:len(path) - len(start)]
-
-        return typed + os.path.commonprefix(names) if names else path, names
-
-    def _get_names(self, folder: str, start: str) -> list[str]:
         try:
-            with os.scandir(folder or ".") as entries:
-                return sorted(
-                    entry.name + ("/" if entry.is_dir() else "") for entry in entries
-                    if entry.name.startswith(start)
-                    and (start or not entry.name.startswith("."))
-                )
+            with os.scandir(folder) as entries:
+                found = [ entry for entry in entries if self._is_match(entry.name, start) ]
+        except (OSError, ValueError):
+            return [], 0
+
+        found.sort(key = lambda entry: entry.name)
+        # Note: Done after, as finding out can take a look at the disk for each.
+        names = [
+            f"{entry.name}/" if self._is_folder(entry) else entry.name
+            for entry in found[:MAX_NAMES]
+        ]
+
+        return names, len(found)
+
+    def _is_match(self, name: str, start: str) -> bool:
+        if not name.startswith(start) or not start and name.startswith("."): return False
+        # Note: The line can't have others, such as with a line end in them.
+        return name.isprintable()
+
+    def _is_folder(self, entry) -> bool:
+        try:
+            return entry.is_dir()
         except OSError:
-            return []
+            return False

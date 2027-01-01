@@ -1,6 +1,5 @@
 # Python imports
 
-
 # Lib imports
 import gi
 

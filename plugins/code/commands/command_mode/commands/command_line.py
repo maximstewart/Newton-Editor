@@ -8,10 +8,13 @@ import re
 
 
 ADDRESS: str = r"(?:(?:\d+|\.|\$|'<|'>)(?:[+-]\d+)?|[+-]\d+)"
+LINES: str   = (
+    rf"(?:(?P<all>%)|(?P<first>{ADDRESS})(?:\s*,\s*(?P<last>{ADDRESS}))?)?"
+)
 # Note: What these search for, or put in, can end with a space.
 KEEPS_END    = ("s", "P", "g", "v")
 COMMAND      = re.compile(
-    rf"[\s:]*(?:(?P<all>%)|(?P<first>{ADDRESS})(?:\s*,\s*(?P<last>{ADDRESS}))?)?\s*"
+    rf"[\s:]*{LINES}\s*"
     r"(?P<name>[A-Za-z]+|[!/?])?(?P<args>.*)",
     re.DOTALL
 )

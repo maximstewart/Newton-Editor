@@ -172,24 +172,3 @@ class Files(CommandModeCase):
         self.app.view.command.exec("close_file")
         self.app.wait(100)
         self.assertEqual(self.state, "COMMAND")
-
-    def test_completing_paths(self):
-        (Path.home() / "some folder").mkdir(exist_ok = True)
-
-        for text, completed in [
-            ( "e foo",       "e foo.py" ),
-            ( ":e fox",      ":e fox.md" ),
-            ( "e su",        "e sub/" ),
-            ( "e sub/w",     "e sub/with space.txt" ),
-            ( "e .h",        "e .hidden" ),
-            ( "e ~/some f",  "e ~/some folder/" ),
-            ( "e zz",        "e zz" ),
-            ( "e missing/z", "e missing/z" )
-        ]:
-            with self.subTest(text = text):
-                self.assertEqual(self.complete(text), completed)
-                self.assertTrue( self.panel.entry.is_focus() )
-
-    def test_listing_paths(self):
-        self.assertEqual(self.complete("e fo"), "e fo")
-        self.assertEqual(self.messages, ["foo.py", "foo.py.bak", "fox.md"])

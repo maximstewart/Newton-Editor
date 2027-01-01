@@ -35,10 +35,22 @@ above the line, until you leave.
 
 | Key | What it does |
 |---|---|
-| Up, Down | Earlier commands |
-| Tab | Completes the path after `:e`, and otherwise switches between the line and the output |
+| Up, Down | Earlier commands, or through the popup while it's open |
+| Tab | Takes what's selected in the popup, or its first row, and otherwise switches between the line and the output |
 | Enter, or double click, on a match | Opens the file there |
-| Escape | Stops a search or shell command, or cancels a question, and otherwise leaves |
+| Enter | Runs the line, or takes what you went to in the popup |
+| Escape | Closes the popup, stops a search or shell command, or cancels a question, and otherwise leaves |
+
+
+## Popup
+
+Typing shows what fits above the line:
+
+- **Commands** that start with what's typed, with what they do.
+- **Paths** after `:e`, and for the last word of `:!` commands: the folder, and what's in
+  it. Taking a folder goes on in there. Type a `.` for hidden files.
+- Enter runs the line as it is, unless you went to a row with Up or Down. So `:w` always saves.
+- Names are written for the shell in `:!`, such as with a `\` before spaces.
 
 
 ## Replacing
