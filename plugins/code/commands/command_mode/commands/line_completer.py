@@ -18,7 +18,7 @@ PATH = re.compile(r"(?P<space>\s+)(?P<path>.*)", re.DOTALL)
 
 
 class LineCompleter:
-    """ Finds the commands, or paths, that fit to what's typed. """
+    """ Finds the commands, or what can go after them, that fit to what's typed. """
 
     def __init__(self, registry: Registry, get_root: callable):
         super(LineCompleter, self).__init__()
@@ -37,10 +37,36 @@ class LineCompleter:
         if name == "!": return self._complete_shell(f"{before}!", args)
         if not args:    return self._complete_command(before, name)
 
-        path = PATH.fullmatch(args) if name == "e" else None
-        if not path: return None
+        found = PATH.fullmatch(args)
+        if not found: return None
 
-        return self._complete_path(f"{before}{name}{path['space']}", path["path"])
+        before = f"{before}{name}{found['space']}"
+        if name == "e": return self._complete_path(before, found["path"])
+
+        return self._complete_value(before, name, found["path"])
+
+    def _complete_value(self, before: str, name: str, typed: str) -> Completion:
+        """ For commands that know what can go after them. """
+        command = self._registry.get(name)
+        if not command or not hasattr(command.handler, "get_values"): return None
+
+        typed  = typed.lower()
+        values = [
+            (value, detail) for value, detail in command.handler.get_values()
+            if value.lower().startswith(typed) or detail.lower().startswith(typed)
+        ]
+        if not values: return None
+
+        # Note: Sorting keeps the order of those that are the same in this.
+        values.sort( key = lambda item: (
+            not item[0].lower() == typed, not item[0].lower().startswith(typed)
+        ) )
+
+        return Completion(
+            before = before,
+            rows   = [ CompletionRow(value, value, detail) for value, detail in values ],
+            count  = len(values)
+        )
 
     def _complete_command(self, before: str, name: str) -> Completion:
         commands = [

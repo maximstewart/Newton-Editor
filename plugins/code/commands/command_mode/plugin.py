@@ -3,7 +3,10 @@
 # Lib imports
 import gi
 
+gi.require_version('Gtk', '3.0')
+
 from gi.repository import GLib
+from gi.repository import Gtk
 
 # Application imports
 from libs.event_factory import Event_Factory, Code_Event_Types
@@ -35,6 +38,8 @@ class Plugin(PluginCode):
             self.mode.registry.remove(event.name)
         elif isinstance(event, Code_Event_Types.RemovedSourceViewEvent):
             if event.view is self.mode.view: self.mode.leave(is_focusing = False)
+        elif isinstance(event, Code_Event_Types.PopulateSourceViewPopupEvent):
+            self._extend_menu(event)
 
     def load(self):
         Event_Factory.register_events( command_mode_events.__dict__.items() )
@@ -66,6 +71,27 @@ class Plugin(PluginCode):
         # Note: We could have been unloaded by now.
         if self.mode: self.emit( Event_Factory.create_event("request_mode_commands") )
 
+        return False
+
+    def _extend_menu(self, event: Code_Event_Types.PopulateSourceViewPopupEvent):
+        active = Event_Factory.create_event("get_active_view")
+        self.emit_to("source_views", active)
+
+        view = active.response
+        # Note: Others, such as those for settings, aren't for files.
+        if not view or not view.get_buffer() == event.buffer: return
+        if not view.command.get_file(view):                   return
+
+        item = Gtk.MenuItem(label = "File Type...")
+        item.connect("activate", self._on_file_type, view)
+        event.menu.append(item)
+
+    def _on_file_type(self, item, view):
+        # Note: Queued as the menu gives the focus back once it's closed.
+        GLib.idle_add(self._start_file_type, view)
+
+    def _start_file_type(self, view) -> bool:
+        if self.mode: self.mode.start_command(view, "filetype")
         return False
 
     def _manage_commands(self, action: str):

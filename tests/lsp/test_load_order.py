@@ -92,13 +92,13 @@ class LoadOrder(LspCase):
 
     def test_python_files_keep_their_type(self):
         """ Files that name python3 in their first line get that as their type. """
-        self.app.open( self.write("tool", "#!/usr/bin/env python3\nx = 1\n") )
+        self.app.open( self.write("tool.py", "#!/usr/bin/env python3\nx = 1\n") )
         self.assertEqual(self.app.file.ftype, "python3")
 
         self.app.load_plugin("python_lsp_client")
         self.app.wait(100)
         self.assertEqual(self.app.file.ftype, "python")
 
-        self.app.open( self.write("later", "#!/usr/bin/env python3\nx = 1\n") )
+        self.app.open( self.write("later.py", "#!/usr/bin/env python3\nx = 1\n") )
         self.app.wait(100)
         self.assertEqual(self.app.file.ftype, "python")

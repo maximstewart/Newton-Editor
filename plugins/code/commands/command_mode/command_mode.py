@@ -67,6 +67,13 @@ class CommandMode:
     def toggle(self, view):
         self.leave() if self.view else self.enter(view)
 
+    def start_command(self, view, name: str):
+        """ Has the user go on with what goes after the command's name. """
+        self.enter(view)
+        if not self.view is view: return
+
+        self.panel.start_command(name)
+
     def enter(self, view):
         if self.view: return
         if not view.state in [SourceViewStates.INSERT, SourceViewStates.MULTIINSERT]: return

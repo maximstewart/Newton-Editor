@@ -216,6 +216,12 @@ class CommandPanel(Gtk.Box):
         self.show()
         self.focus()
 
+    def start_command(self, name: str):
+        self.hide_prompt()
+        self.set_text(f"{name} ")
+        self.focus()
+        self._update_popup()
+
     def close(self):
         self.hide_prompt()
         self.popup.close()

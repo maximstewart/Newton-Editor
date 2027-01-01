@@ -30,6 +30,7 @@ above the line, until you leave.
 | `:q`, `:wq` | Closes the file, or saves it first. `:q!` drops unsaved changes |
 | `:bn`, `:bp` | Next or previous open file |
 | `:definition`, `:references`, `:implementations` | From `symbols_completer`, also as Ctrl+G, Ctrl+J, and Ctrl+Shift+J. A language server answers if one runs |
+| `:filetype sh` | Sets what the file is in, until it's closed. The popup lists the types. `:filetype auto` detects it again, and `:filetype` alone shows the current one. Also in the right click menu |
 | `:transparency 80` | Sets the background, from `0` for see-through to `100` for solid. `:transparency` alone shows the current one |
 | `:help` | Lists the commands |
 
@@ -116,6 +117,8 @@ class Hello:
         request.show(f"Hello {request.args}")
 ```
 
+- An optional `get_values()` lists what can go after the command, for the popup, as tuples
+  of the text and a description.
 - See [`ModeRequest`](dto/mode_request.py) for what a command gets.
 - Register on `RequestModeCommandsEvent` too, for when this plugin is loaded later than
   yours, and send `unregister_mode_command` with the name on unloading.

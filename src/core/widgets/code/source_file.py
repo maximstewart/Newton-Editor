@@ -15,12 +15,14 @@ from gi.repository import Gio
 # Application imports
 from libs.event_factory import Event_Factory, Code_Event_Types
 
+from .file_types import FileTypes, UNKNOWN_TYPE
 from .source_buffer import SourceBuffer
 
 
 
-EMPTY_TYPE: str   = "application/x-zerosize"
-UNKNOWN_TYPE: str = "octet-stream"
+EMPTY_TYPE: str = "application/x-zerosize"
+# Note: How much of a file to look at for a line with the program that runs it.
+FIRST_LINE: int = 256
 
 
 
@@ -32,7 +34,11 @@ class SourceFile(GtkSource.File):
         self.fname: str           = "buffer"
         self.fpath: str           = "buffer"
         self.ftype: str           = "buffer"
+        # Note: What the user picked, and what we found if the name doesn't tell.
+        self.language_id: str     = ""
+        self.detected_id: str     = ""
         self.was_deleted: bool    = False
+        self.types: FileTypes     = FileTypes()
         self.buffer: SourceBuffer = SourceBuffer()
 
         self._setup_signals()
@@ -151,7 +157,18 @@ class SourceFile(GtkSource.File):
 
         return gfile
 
-    def _get_type(self, gfile: Gio.File) -> str:
+    def _get_type(self, gfile: Gio.File, line: str) -> str:
+        """ Gets the first line too, as that can name the program for it. """
+        self.detected_id = ""
+        if self.language_id: return self.types.get_ftype(self.language_id)
+
+        is_known = self.types.is_known_name( gfile.get_basename() )
+        if not is_known: self.detected_id = self.types.find_by_shebang(line)
+        if self.detected_id: return self.types.get_ftype(self.detected_id)
+
+        # Note: It's only on the disk once it was saved.
+        if not gfile.query_exists(None): return self._get_type_by_name(gfile)
+
         info         = gfile.query_info('standard::content-type', Gio.FileQueryInfoFlags.NONE, None)
         content_type = info.get_content_type()
 
@@ -159,17 +176,17 @@ class SourceFile(GtkSource.File):
         if content_type == EMPTY_TYPE:
             return self._get_type_by_name(gfile)
 
-        return self._to_ftype(content_type)
+        self.detected_id = self.types.find_by_content_type(content_type)
+        return self.types.to_ftype(content_type)
 
     def _get_type_by_name(self, gfile: Gio.File) -> str:
-        content_type, is_uncertain = Gio.content_type_guess(gfile.get_basename(), None)
-        return self._to_ftype(content_type)
+        return self.types.get_ftype_by_name( gfile.get_basename() )
 
-    def _to_ftype(self, content_type: str) -> str:
-        return Gio.content_type_get_mime_type(content_type) \
-                    .replace("application/", "") \
-                    .replace("text/", "") \
-                    .replace("x-", "")
+    def _get_first_line(self) -> str:
+        end_itr = self.buffer.get_start_iter()
+        if not end_itr.ends_line(): end_itr.forward_to_line_end()
+
+        return self.buffer.get_text(self.buffer.get_start_iter(), end_itr, True)
 
     def _update_type(self, gfile: Gio.File):
         if not gfile: return
@@ -179,7 +196,9 @@ class SourceFile(GtkSource.File):
         is_known = not self.ftype == UNKNOWN_TYPE
         if is_known and self.ftype == self._get_type_by_name(gfile): return
 
-        ftype = self._get_type(gfile)
+        self._set_type( self._get_type(gfile, self._get_first_line()) )
+
+    def _set_type(self, ftype: str):
         if ftype == self.ftype: return
 
         logger.debug(f"File content type changed: {self.ftype} -> {ftype}")
@@ -244,12 +263,30 @@ class SourceFile(GtkSource.File):
         # "replace"          -> replaces invalid bytes with �
         # "backslashreplace" -> uses escape sequences like \xFF
         text         = contents.decode("UTF-8", errors = "replace")
-        self.ftype   = self._get_type(gfile)
+        self.ftype   = self._get_type( gfile, text[:FIRST_LINE].partition("\n")[0] )
 
         del contents
         self.set_path(gfile)
         logger.debug(f"File content type: {self.ftype}")
         self._load_data(text)
+
+    def set_language_id(self, language_id: str):
+        """ Has it be in this language until it's closed. Without one it's detected again. """
+        self.language_id = language_id
+
+        # Note: Saving asks for a name by that, and sets the type then.
+        if not self.ftype == "buffer":
+            self._set_type( self._get_type(self.get_location(), self._get_first_line()) )
+
+        self.update_language()
+
+    def update_language(self):
+        """ For highlighting. """
+        language_id = self.language_id
+        if not language_id and not self.fname == "buffer":
+            language_id = self.types.find_by_name(self.fname) or self.detected_id
+
+        self.buffer.set_language( self.types.get_language(language_id) )
 
     def set_path(self, gfile: Gio.File):
         if not gfile: return
@@ -273,6 +310,7 @@ class SourceFile(GtkSource.File):
 
         self._write_file(gfile)
         self._update_type(gfile)
+        self.update_language()
 
         self.is_externally_modified()
         self.buffer.set_modified(False)
@@ -286,6 +324,9 @@ class SourceFile(GtkSource.File):
     def save_as(self):
         file = event_system.emit_and_await("save-file-dialog")
         if not file: return
+
+        # Note: The new name can be meant to change what it is.
+        if self.types.is_known_name( file.get_basename() ): self.language_id = ""
 
         self._write_file(file)
         self.set_path(file)

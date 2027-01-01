@@ -8,14 +8,10 @@ from gi.repository import GtkSource
 
 
 def set_language_and_style(view, file):
-    language = None
-    if not file.fname == "buffer":
-        language = view.language_manager.guess_language(file.fname, None)
-
-    file.buffer.set_language(language)
+    file.update_language()
     file.buffer.set_style_scheme(view.syntax_theme)
 
-    return language
+    return file.buffer.get_language()
 
 def update_info_bar_if_focused(command_system, view: GtkSource):
     has_focus = command_system.exec("has_focus")

@@ -7,6 +7,7 @@ from ..dto import CommandEntry
 from .buffers import Quit, SwitchFile
 from .edit import Edit
 from .file_commands import Write, WriteAll
+from .file_type import FileType
 from .global_lines import GlobalLines
 from .help import Help
 from .lines import Copy, Delete, Move
@@ -47,6 +48,8 @@ def get_builtin_commands(mode) -> list[CommandEntry]:
         ("wq",   "Saves and closes the file",                             Quit(is_saving = True)),
         ("bn",   "Goes to the next open file",      SwitchFile(1, opener, mode.get_files)),
         ("bp",   "Goes to the previous open file",  SwitchFile(-1, opener, mode.get_files)),
+        ("filetype", "Sets what the file is in: filetype sh. auto detects it, and without "
+                 "a type it shows the current one",                       FileType()),
         ("transparency", "Sets the background from 0 for see-through to 100 for solid: "
                  "transparency 80. Without a number it shows the current one", Transparency()),
         ("help", "Lists the commands",                                    Help(mode.registry))

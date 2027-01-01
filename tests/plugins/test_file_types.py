@@ -98,6 +98,25 @@ class FileTypes(LspCase):
         self.save()
         self.assert_python("tool")
 
+    def test_setting_it_by_hand(self):
+        """ Plugins and the server follow at once. """
+        self.app.open( self.write("odd.conf", SOURCE) )
+        self.app.wait(200)
+        self.assertEqual( (self.get_folds(), self.get_known()), ([], []) )
+
+        self.app.view.command.exec_with_args("set_file_type", self.app.view, "python")
+        self.assert_python("odd.conf")
+        self.assert_soon(self.get_folds, [0])
+
+        self.app.buffer.insert( self.app.buffer.get_end_iter(), "y = 3\n" )
+        self.save()
+        self.assert_python("odd.conf")
+
+        self.app.view.command.exec_with_args("set_file_type", self.app.view, "sh")
+        self.assertEqual(self.app.file.ftype, "shellscript")
+        self.assert_soon(self.get_known, [])
+        self.assert_soon(self.get_folds, [])
+
     def test_saving_keeps_it_open_on_the_server(self):
         self.app.open( self.write("script.py", f"{SHEBANG}{SOURCE}") )
         self.assert_python("script.py")

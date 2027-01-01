@@ -148,6 +148,13 @@ class RealKeys(CommandModeMixin, KeysCase):
         self.assertEqual(self.state, "COMMAND")
         self.assertTrue( self.panel.entry.is_focus() )
 
+    def test_file_type(self):
+        self.press(TOGGLE)
+        self.type("filetype gds")
+        self.press("Down", "Return", "Return")
+        self.assertEqual(self.app.buffer.get_language().get_id(), "gdscript")
+        self.app.view.command.exec_with_args("set_file_type", self.app.view, "")
+
     def test_escape_from_the_output(self):
         self.press(TOGGLE)
         self.enter("help")
