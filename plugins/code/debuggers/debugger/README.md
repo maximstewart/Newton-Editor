@@ -107,6 +107,9 @@ address, and press Start:
 - There's no Step Out, and values can't be changed.
 - Before Godot 4.6, only the main scene can be started, and without arguments.
 - It can't be given an environment, and programs can't be attached to.
+- **Godot 4.4's editor crashes** if a breakpoint is removed or disabled during a run, so save
+  your scenes first, or stop the game before. "Run to Here" can do it too, as it removes the
+  breakpoint it sets. 4.3, 4.5 and 4.7 are fine.
 
 
 ## Where it's saved
