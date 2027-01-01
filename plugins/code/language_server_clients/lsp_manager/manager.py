@@ -16,7 +16,6 @@ from .events import (
 )
 from .fixes import Fixes
 from .log import Log
-from .lsp.config import get_file_uri
 from .lsp.dto.code.lsp.lsp_message_structs import \
     LSPResponseRequest, LSPResponseNotification, LSPIDResponseNotification
 from .response_handlers import ResponseRegistry
@@ -111,6 +110,9 @@ class LSPManager(ControllerBase):
             self._check_files()
         elif isinstance(event, Code_Event_Types.SetActiveFileEvent):
             self._set_active_buffer(event.buffer)
+        elif isinstance(event, Code_Event_Types.RequestCompletionEvent):
+            file = self._get_active_file()
+            if file: self._sync(file, "complete")
         elif isinstance(event, Code_Event_Types.LoadedNewFileEvent):
             self._sync(event.file, "open")
         elif isinstance(event, Code_Event_Types.SavedFileEvent):
@@ -170,7 +172,7 @@ class LSPManager(ControllerBase):
 
         self.response_cache.clear()
         for session in self.sessions.get_all():
-            session.documents.completion_uri = ""
+            session.documents.cancel_completion()
 
     def _get_active_file(self):
         event = Event_Factory.create_event("get_active_view")
@@ -185,9 +187,9 @@ class LSPManager(ControllerBase):
 
         return event.response
 
-    def _get_active_uri(self) -> str:
+    def _get_active_buffer(self):
         file = self._get_active_file()
-        return get_file_uri(file.fpath) if file else ""
+        return file.buffer if file else None
 
     def _get_active(self) -> tuple:
         file = self._get_active_file()
@@ -253,8 +255,11 @@ class LSPManager(ControllerBase):
             return
 
         method = session.client.get_event_by_id(response.id)
-        if method == "textDocument/completion" and not self._is_completion_wanted(session):
-            return
+        if method == "textDocument/completion":
+            spot = session.completion.handle_answer(response.id, response.result)
+            if not spot or not spot.buffer == self._get_active_buffer(): return
+
+            self.response_cache.set_spot(spot)
 
         if method in FIX_METHODS:
             self.fixes.handle_response(session, method, response)
@@ -271,10 +276,6 @@ class LSPManager(ControllerBase):
             session.set_ready()
             self.log.info(session.lang_id, "Client is ready")
             self._open_loaded_files(session)
-
-    def _is_completion_wanted(self, session: Session) -> bool:
-        uri = session.documents.completion_uri
-        return bool(uri) and uri == self._get_active_uri()
 
     def _open_loaded_files(self, session: Session):
         event = Event_Factory.create_event("get_files")

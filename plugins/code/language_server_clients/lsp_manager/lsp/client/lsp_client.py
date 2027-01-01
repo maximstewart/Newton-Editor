@@ -55,6 +55,10 @@ class LSPClient(LSPClientWebsocket):
     def send_error_response(self, request_id: int | str, code: int, message: str):
         self._send_message( ClientErrorResponse(request_id, code, message) )
 
+    def get_last_id(self) -> int:
+        """ Of the request that was sent last. """
+        return self._message_id
+
     def get_event_by_id(self, message_id: int) -> str:
         if not message_id in self._event_history: return
         return self._event_history[message_id]

@@ -67,9 +67,11 @@ class DefaultHandler(BaseHandler):
             info = str(doc) if doc else ""
 
         return {
-            "label": label,
-            "text":  text,
-            "info":  info
+            "label":  label,
+            "text":   text,
+            "info":   info,
+            "filter": item.get("filterText"),
+            "sort":   item.get("sortText")
         }
 
     def _handle_definition(self, response: dict | list, controller):

@@ -31,19 +31,18 @@ class DocumentSync:
         Keeps a server's view of open files matched to the editor's buffers.
 
         Changes only mark a file as dirty and the whole text is sent once edits
-        pause. Insert events arrive late (idle_add) while deletes do not, so
-        replaying them as ranges can not be trusted to match the buffer.
+        pause, or right before asking the server something. Insert events arrive
+        late (idle_add) while deletes do not, so replaying them as ranges can not
+        be trusted to match the buffer.
     """
 
     def __init__(self, session):
         super(DocumentSync, self).__init__()
 
-        self.session                     = session
-        self.completion_uri: str         = ""
+        self.session          = session
 
-        self._documents: dict            = {}
-        self._changed_file               = None
-        self._timeout_id: int            = None
+        self._documents: dict = {}
+        self._timeout_id: int = None
 
 
     def open(self, file):
@@ -67,7 +66,7 @@ class DocumentSync:
         document = self._documents.pop(file, None)
         if not document: return
 
-        if file is self._changed_file:
+        if self.session.completion.uses(file):
             self.cancel_completion()
 
         self.session.send("_lsp_did_close", { "uri": document.uri })
@@ -85,11 +84,15 @@ class DocumentSync:
         document = self._documents.get(file)
         if not document: return
 
-        document.is_dirty  = True
-        self._changed_file = file
+        document.is_dirty = True
 
         self._clear_timeout()
         self._timeout_id = GLib.timeout_add(SYNC_DELAY, self._on_edits_paused)
+        self.session.completion.change(file)
+
+    def complete(self, file):
+        """ Asks for completion, whatever is at the cursor. """
+        if file in self._documents: self.session.completion.ask(file)
 
     def save(self, file):
         document = self._documents.get(file)
@@ -122,20 +125,18 @@ class DocumentSync:
 
     def flush(self):
         for file in list(self._documents):
-            self._flush_file(file)
+            self.flush_file(file)
 
     def cancel_completion(self):
-        self._clear_timeout()
-
-        self._changed_file  = None
-        self.completion_uri = ""
+        self.session.completion.cancel()
 
     def reset(self):
-        self.cancel_completion()
+        self._clear_timeout()
+        self.session.completion.reset()
         self._documents.clear()
         self.session.client.doc_vers.clear()
 
-    def _flush_file(self, file) -> bool:
+    def flush_file(self, file) -> bool:
         """ Returns True if the server needed and was sent new text. """
         document = self._documents[file]
         if not document.is_dirty: return False
@@ -160,30 +161,8 @@ class DocumentSync:
         return is_sent
 
     def _on_edits_paused(self) -> bool:
-        self._timeout_id   = None
-        file               = self._changed_file
-        self._changed_file = None
-        document           = self._documents.get(file)
-        is_changed         = document and self._flush_file(file)
-
+        self._timeout_id = None
         self.flush()
-
-        # Note: Loading a file also signals inserts. Those match what was
-        #       already sent and so must not pop up completion.
-        if not is_changed: return False
-
-        itr = file.buffer.get_iter_at_mark( file.buffer.get_insert() )
-
-        self.completion_uri = document.uri
-        self._send_position(
-            document,
-            PositionQuery(
-                method = "_lsp_completion",
-                file   = file,
-                line   = itr.get_line(),
-                column = itr.get_line_offset()
-            )
-        )
 
         return False
 

@@ -34,6 +34,9 @@ class Provider(GObject.GObject, GtkSource.CompletionProvider):
     def do_match(self, context):
         iter = self.response_cache.get_iter_correctly(context)
 
+        # Note: There are no classes at the end of a file, even in a comment.
+        if iter.is_end(): iter.backward_char()
+
         buffer = iter.get_buffer()
         if buffer.get_context_classes_at_iter(iter) != ['no-spell-check']:
             return False

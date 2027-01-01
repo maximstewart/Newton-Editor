@@ -12,6 +12,7 @@ from ..lsp.client.lsp_client import LSPClient
 from ..lsp.config import get_lsp_connect_timout
 from ..lsp.dto.code.lsp.lsp_message_structs import LSPResponseRequest
 
+from .completion import Completion
 from .document_sync import DocumentSync
 from .file_watch import FileWatch
 
@@ -46,11 +47,14 @@ class Session:
         self.client: LSPClient       = client
         self.state: SessionState     = SessionState.CONNECTING
         self.documents: DocumentSync = DocumentSync(self)
+        self.completion: Completion  = Completion(self)
         self.file_watch: FileWatch   = FileWatch(self)
 
         self.capabilities: dict      = {}
         self.registered: set[str]    = set()
         self.commands: set[str]      = set()
+        # Note: Trigger characters that it registered later on.
+        self.triggers: set[str]      = set()
 
         self._on_response: callable  = None
         self._on_closed: callable    = None
@@ -82,6 +86,12 @@ class Session:
     def set_state_callback(self, on_state: callable):
         """ Gets the session each time its state changes. """
         self._on_state = on_state
+
+    @property
+    def trigger_characters(self) -> set[str]:
+        """ Those that completion is wanted after, such as a dot. """
+        provider = self.capabilities.get("completionProvider") or {}
+        return { *(provider.get("triggerCharacters") or []), *self.triggers }
 
     def is_ready(self) -> bool:
         return self.state == SessionState.READY
@@ -227,7 +237,12 @@ class Session:
         error  = response["error"] or {}
         method = self.client.get_event_by_id( response.get("id") )
 
-        if error.get("code") in IGNORED_ERRORS: return
+        is_ignored = error.get("code") in IGNORED_ERRORS
+
+        if method == "textDocument/completion":
+            self.completion.handle_error(response["id"], is_ignored)
+
+        if is_ignored: return
 
         reason = str( error.get("message") or "unknown error" ).strip().split("\n")[0]
 

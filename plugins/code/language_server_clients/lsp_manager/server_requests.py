@@ -51,6 +51,8 @@ class ServerRequests:
 
             if method == "workspace/executeCommand":
                 session.commands.update( options.get("commands", []) )
+            elif method == "textDocument/completion":
+                session.triggers.update( options.get("triggerCharacters") or [] )
             elif method == WATCH_METHOD:
                 session.file_watch.register( registration.get("id"), options )
 

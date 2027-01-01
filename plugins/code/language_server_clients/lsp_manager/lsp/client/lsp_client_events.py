@@ -159,20 +159,22 @@ class LSPClientEvents:
     def _lsp_project_symbols(self, data: dict):
         self.send_request( "workspace/symbol", { "query": data["query"] } )
 
-    def _lsp_completion(self, data: dict):
+    def _lsp_cancel(self, message_id: int):
         method = "$/cancelRequest"
         params = deepcopy(cancel_notification["params"])
 
-        params["id"] = self._message_id
+        params["id"] = message_id
 
         self.send_notification( method, params )
 
+    def _lsp_completion(self, data: dict):
         method = "textDocument/completion"
         params = deepcopy(completion_request["params"])
 
         params["textDocument"]["uri"]        = data["uri"]
         params["position"]["line"]           = data["line"]
         params["position"]["character"]      = data["column"]
+        params["context"]                    = data["context"]
 
         self.send_request( method, params )
 

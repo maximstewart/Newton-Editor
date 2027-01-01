@@ -96,7 +96,8 @@ class SourceViewCommandSystem(CommandSystem):
             buffer = view.get_buffer()
         )
 
-        self.emit_to("completion", event)
+        # Note: Goes to all, as plugins can have to ask others for what to show.
+        self.emit(event)
 
     def emit(self, event: Code_Event_Types.CodeEvent):
         """ Monkey patch 'emit' from command controller... """

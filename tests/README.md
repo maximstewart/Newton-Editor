@@ -72,5 +72,6 @@ class Comments(NewtonCase):
 - `KeysCase` has real keys and clicks. The module's name has to start with `test_keys`.
 - `lsp/case.py` has a language server that answers with what the test tells it to.
 - `PartagazCase` in `lsp/partagaz_case.py` starts with a connected client, and reads what
-  Partagaz lists. `TelescopeMixin` in `telescope/case.py` does the same for Telescope.
+  Partagaz lists. `CompletionCase` in `lsp/completion_case.py` reads the popup.
+  `TelescopeMixin` in `telescope/case.py` does the same for Telescope.
 - `DebuggerCase` in `debugger/case.py` sets breakpoints, runs programs, and reads the panel.

@@ -195,7 +195,7 @@ class FailingRequests(NavigationCase):
 
     def test_completion(self):
         self.server.errors["textDocument/completion"] = get_error("broke")
-        self.app.buffer.insert( self.app.buffer.get_end_iter(), "x" )
+        self.app.buffer.insert_at_cursor("x")
         self.assert_logged( ("python", "Error", "'textDocument/completion' failed: broke") )
         self.expect_error("broke")
         self.assertEqual(self.get_state("python"), "Ready")
