@@ -42,7 +42,6 @@ class Plugin(PluginCode):
             "register_search_mode",
             name    = "buffers",
             title   = "Buffers",
-            binding = "<Control>b",
             is_live = False,
             handler = self.handler
         )

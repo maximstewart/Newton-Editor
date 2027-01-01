@@ -22,6 +22,10 @@ class TelescopeKeys(TelescopeMixin, KeysCase):
         super(TelescopeKeys, self).setUp()
 
         self.addCleanup(self.hide)
+        # Note: It'd open in what the test before had shown last.
+        self.app.unload_plugin("telescope")
+        self.app.load_plugin("telescope")
+        self.app.wait_for(lambda: len( self.telescope.get_modes() ) == 3, "the searches")
         self.write_project({ "start.py": "x = 1\n", "target.py": TEXT })
         self.app.open(self.folder / "start.py")
         self.app.view.grab_focus()
@@ -70,9 +74,25 @@ class TelescopeKeys(TelescopeMixin, KeysCase):
 
         self.assertEqual(seen, ["buffers", "files", "text", "buffers", "text"])
 
-        # Note: The key of another mode switches to that one.
-        self.press(TOGGLE)
+    def test_staying_on_the_last_mode(self):
+        for mode in ["files", "text"]:
+            self.open_telescope()
+            self.switch_to(mode)
+            self.press(TOGGLE)
+            self.app.wait_for(self.app.window.is_active, "the editor to get the focus")
+            self.assertEqual(self.mode, "", "It should close in any of them")
+
+            self.open_telescope()
+            self.assertEqual(self.mode, mode)
+            self.press("Escape")
+            self.app.wait_for(self.app.window.is_active, "the editor to get the focus")
+
+        # Note: The first one again if it's gone.
+        self.app.unload_plugin("telescope_ripgrep")
+        self.open_telescope()
         self.assertEqual(self.mode, "buffers")
+        self.press(TOGGLE)
+        self.app.load_plugin("telescope_ripgrep")
 
     def test_typing(self):
         self.open_telescope()

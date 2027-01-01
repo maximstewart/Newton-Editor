@@ -169,6 +169,13 @@ class Modes(SearchCase):
         self.toggle("text")
         self.assertEqual(self.mode, "")
 
+    def test_toggling_without_any(self):
+        modes = ["telescope_files", "telescope_buffers", "telescope_ripgrep", "file_history"]
+        for name in modes: self.app.unload_plugin(name)
+        self.app.view.command.exec("toggle_telescope")
+        self.assertFalse( self.telescope.is_visible() )
+        for name in modes: self.app.load_plugin(name)
+
     def test_outdated_searches(self):
         self.show("text")
         for query in ["ne", "need", "needle", "xyzzy"]:

@@ -12,6 +12,8 @@ from gi.repository import Gtk
 
 
 PAGE_STEP: int = 10
+# Note: Opens and closes, whatever search is shown.
+BINDING: str   = "<Control>b"
 
 
 
@@ -59,10 +61,12 @@ class KeyHandler:
         pressed = eve.state & Gtk.accelerator_get_default_mod_mask()
         if not pressed: return False
 
+        if self._is_binding(BINDING, eve):
+            self.telescope.hide()
+            return True
+
         for mode in self.telescope.get_modes():
-            keyval, modifiers = Gtk.accelerator_parse(mode.binding)
-            if not Gdk.keyval_to_lower(eve.keyval) == keyval: continue
-            if not pressed == modifiers: continue
+            if not self._is_binding(mode.binding, eve): continue
 
             if self.telescope.is_showing(mode.name):
                 self.telescope.hide()
@@ -72,3 +76,9 @@ class KeyHandler:
             return True
 
         return False
+
+    def _is_binding(self, binding: str, eve) -> bool:
+        keyval, modifiers = Gtk.accelerator_parse(binding)
+        pressed           = eve.state & Gtk.accelerator_get_default_mod_mask()
+
+        return Gdk.keyval_to_lower(eve.keyval) == keyval and pressed == modifiers

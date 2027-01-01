@@ -29,7 +29,7 @@ class Telescope(Gtk.Dialog, TelescopeMixin):
         Runs the searches that plugins registered, and lets the user pick a result.
 
         Up and Down select. Enter opens. Control + Left and Right switch the
-        search. Escape, losing focus, and the key of the shown search close.
+        search. Escape, losing focus, and the key that opened it close.
     """
 
     def __init__(self):
@@ -128,6 +128,17 @@ class Telescope(Gtk.Dialog, TelescopeMixin):
             return
 
         self.open(name, root)
+
+    def toggle_last(self, root: str):
+        """ Opens in the search that was shown last, or else the first one. """
+        if self.is_visible():
+            self.hide()
+            return
+
+        modes = self.get_modes()
+        if not modes: return
+
+        self.open( (self._mode or modes[0]).name, root )
 
     def is_showing(self, name: str) -> bool:
         return bool(self.is_visible() and self._mode and self._mode.name == name)
